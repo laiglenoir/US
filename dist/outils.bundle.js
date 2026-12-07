@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Fourmizzz - Outils unifiés
 // @namespace    fourmizzz-outils-reunis
-// @version      1.7.9
+// @version      1.7.10
 // @author       darkfourmis & laiglenoir
 // ==/UserScript==
 
@@ -192,9 +192,22 @@
                 return [...m.addedNodes, ...m.removedNodes].some(n => n.nodeType === 1 && (n.matches(selecteur) || n.querySelector(selecteur)));
             });
         }
-        static attaqueAutorisee(attaquant, cible) { return cible * 2 > attaquant && cible < attaquant * 3; }
+        static TDC_RATIO_MIN = 0.5;
+        static TDC_RATIO_MAX = 3;
+        static TDC_TAUX_PRISE_MAX = 0.2;
 
+        static attaqueAutorisee(attaquant, cible) {
+            return cible >= attaquant * this.TDC_RATIO_MIN
+                && cible < attaquant * this.TDC_RATIO_MAX;
+        }
+        static priseMax(cible) { return Math.floor(cible * this.TDC_TAUX_PRISE_MAX); }
+        static priseMaxRestantAPortee(attaquant, cible) {
+            if (!this.attaqueAutorisee(attaquant, cible)) return 0;
+            const limite = Math.floor( (cible - attaquant * this.TDC_RATIO_MIN) / (1 + this.TDC_RATIO_MIN) );
+            return Math.max(0, Math.min(this.priseMax(cible), limite));
+        }
     }
+
     class InterfaceGraphique {
         static init() {
             if (document.getElementById('fz-style-commun')) return;
@@ -5457,20 +5470,26 @@
                 static simulerFlood(unites, tdcAtt, tdcCible, methode, attaques, tdcUniforme, reste, indSupp){
                     var floods = [], d = {att: tdcAtt, cible: tdcCible, unite: sommeUnites(unites), reste: reste};
                     function poser(prise, priseMax) { if (!attaqueAutorisee(d.att, d.cible)) { return false; } floods.push(prise); d.att += priseMax; d.cible -= priseMax; d.unite -= prise; d.reste--; return true; }
-                    if (attaques[0]){ var pm = Math.min(attaques[0], Math.floor(d.cible * 0.2)); d.att += pm; d.cible -= pm; d.unite -= attaques[0]; d.reste--; }
+                    if (attaques[0]){ var pm = Math.min(attaques[0], Commun.priseMax(d.cible)); d.att += pm; d.cible -= pm; d.unite -= attaques[0]; d.reste--; }
                     floods.push(attaques[0]);
                     if (d.unite > 0){
                         var prise, i, n;
                         if (methode == 0){
-                            for (i = 1; i < attaques.length; i++){ prise = Math.min(d.unite, attaques[i]); poser(prise, Math.min(prise, Math.floor(d.cible * 0.2))); if (d.unite <= 0 || d.reste == 0) break; }
+                            for (i = 1; i < attaques.length; i++){ prise = Math.min(d.unite, attaques[i]); poser(prise, Math.min(prise, Commun.priseMax(d.cible))); if (d.unite <= 0 || d.reste == 0) break; }
                         } else if (methode == 1){
-                            while(d.att < Math.floor(d.cible * 1.4) && d.reste > 0){ prise = Math.min(d.unite, Math.floor(d.cible * 0.2)); if (!poser(prise, prise)) break; if (d.unite <= 0) break; }
-                            if (d.unite > 0 && d.reste > 1){ var limite = Math.floor((d.cible * 2 - d.att) / 3) - 1; limite = limite && d.unite >= limite ? limite : d.unite; poser(limite, limite); }
-                            if (d.unite > 0 && d.reste > 0){ prise = Math.min(d.unite, Math.floor(d.cible * 0.2)); poser(prise, prise); }
+                            while (d.unite > 0 && d.reste > 0) {
+                                const maximum = Math.min(d.unite, Commun.priseMax(d.cible));
+                                if (maximum <= 0) break;
+                                const limite = d.reste > 1
+                                    ? Commun.priseMaxRestantAPortee(d.att, d.cible)
+                                    : maximum;
+                                const prise = limite > 0 ? Math.min(maximum, limite) : maximum;
+                                if (!poser(prise, prise)) break;
+                            }
                         } else if (methode == 2){
-                            for (i = 0, n = d.reste; i < n; i++){ prise = Math.min(d.unite, tdcUniforme); poser(prise, Math.min(prise, Math.floor(d.cible * 0.2))); if (d.unite <= 0) break; }
+                            for (i = 0, n = d.reste; i < n; i++){ prise = Math.min(d.unite, tdcUniforme); poser(prise, Math.min(prise, Commun.priseMax(d.cible))); if (d.unite <= 0) break; }
                         } else if (methode == 3){
-                            for (i = 0, n = d.reste; i < n; i++){ prise = Math.min(d.unite, Math.floor(d.cible * 0.2)); poser(prise, prise); if (d.unite <= 0) break; }
+                            for (i = 0, n = d.reste; i < n; i++){ prise = Math.min(d.unite, Commun.priseMax(d.cible)); poser(prise, prise); if (d.unite <= 0) break; }
                         }
                     }
                     if (indSupp > 0 && d.unite > 0 && indSupp < floods.length) floods[indSupp] += d.unite;
@@ -5494,7 +5513,7 @@
             const dureeComplete = s => Commun.duree(s, 'complet');
             const tempsTrajet = CalculFlood.tempsTrajet.bind(CalculFlood);
             const attenteSynchro = CalculFlood.attenteSynchro.bind(CalculFlood);
-            const attaqueAutorisee = Commun.attaqueAutorisee;
+            const attaqueAutorisee = Commun.attaqueAutorisee.bind(Commun);
             const simulerFlood = CalculFlood.simulerFlood.bind(CalculFlood);
             const repartirFlood = CalculFlood.repartirFlood.bind(CalculFlood);
             class ProfilsFourmizzz {
@@ -5624,7 +5643,7 @@
                 var etat = {floods: [], rep: []};
                 function ajouterAttaque(sansSimulation){ var n = nbLignesAttaque() + 1; if (n >= nbAttaque){ avertir("Votre vitesse d'attaque ne vous permet pas d'envoyer plus d'attaques"); return false; } var tr = table.insertRow(table.rows.length - 1); tr.innerHTML = "<td>Attaque " + n + " (<span id='fz_pourcent" + n + "'>0</span>%)</td>" + "<td><input type='number' min='0' step='1' inputmode='numeric' value='0' id='fz_attaque" + n + "'/></td>" + "<td><input type='checkbox' id='fz_suppAttaque" + n + "' name='fz_suppAttaque'/></td>" + "<td>" + formater(mienTdc) + "</td><td>" + formater(cible.terrain) + "</td>"; zebre(); document.getElementById("fz_attaque" + n).addEventListener("input", function(){ preparer(true); }); document.getElementById("fz_suppAttaque" + n).addEventListener("change", function(e){ Array.prototype.forEach.call(table.querySelectorAll("input[name='fz_suppAttaque']"), function(c){ if (c !== e.currentTarget) c.checked = false; }); preparer(false); }); if (sansSimulation !== true && (methode() == "2" || methode() == "3")) preparer(false); return true; }
                 function supprimerAttaque(){ var n = nbLignesAttaque(); if (n == 0){ avertir("Vous ne pouvez plus supprimer d'attaque"); return; } table.deleteRow(n + 2); zebre(); }
-                function preparer(recup){ var tdcAtt = val("fz_floodTDCA"), tdcCible = val("fz_floodTDCB"); if (!attaqueAutorisee(tdcAtt, tdcCible)) { etat.floods = []; etat.rep = []; avertir("Cible hors de portée"); return; } var m = methode(), attaques = [val("fz_floodAntiSonde")]; if (recup || m == "0"){ for (var i = 1; i < nbAttaque; i++) if (document.getElementById("fz_attaque" + i)) attaques.push(val("fz_attaque" + i)); } var coche = table.querySelector("input[name='fz_suppAttaque']:checked"); var indSupp = coche ? parseInt(coche.id.replace("fz_suppAttaque", ""), 10) : -1; var uniforme = val("fz_attaque1"); var reste = (m == "2" || m == "3") ? Math.min(nbLignesAttaque(), nbAttaque) : nbAttaque; armee = lireArmee(); var sim = simulerFlood(armee, tdcAtt, tdcCible, m, attaques, uniforme, reste, indSupp); etat.floods = sim; etat.rep = repartirFlood(armee, sim); var priseMax = Math.floor(tdcCible * 0.2), pct = 0; if (sim[0]){ priseMax = Math.min(sim[0], priseMax); pct = Math.round(priseMax * 100 / tdcCible); tdcAtt += priseMax; tdcCible -= priseMax; } document.getElementById("fz_pourcent0").textContent = pct; document.getElementById("fz_a0").textContent = formater(tdcAtt); document.getElementById("fz_b0").textContent = formater(tdcCible); for (var k = 1; k < sim.length; k++){ if (!document.getElementById("fz_attaque" + k) && !ajouterAttaque(true)) break; document.getElementById("fz_attaque" + k).value = sim[k]; pct = 0; if (attaqueAutorisee(tdcAtt, tdcCible)) { priseMax = Math.min(sim[k], Math.floor(tdcCible * 0.2)); pct = Math.round(priseMax * 100 / tdcCible); tdcAtt += priseMax; tdcCible -= priseMax; } document.getElementById("fz_pourcent" + k).textContent = pct; var tr = table.rows[k + 2]; tr.cells[3].textContent = formater(tdcAtt); tr.cells[4].textContent = formater(tdcCible); } while(nbLignesAttaque() > Math.max(0, sim.length - 1)) supprimerAttaque(); }
+                function preparer(recup){ var tdcAtt = val("fz_floodTDCA"), tdcCible = val("fz_floodTDCB"); if (!attaqueAutorisee(tdcAtt, tdcCible)) { etat.floods = []; etat.rep = []; avertir("Cible hors de portée"); return; } var m = methode(), attaques = [val("fz_floodAntiSonde")]; if (recup || m == "0"){ for (var i = 1; i < nbAttaque; i++) if (document.getElementById("fz_attaque" + i)) attaques.push(val("fz_attaque" + i)); } var coche = table.querySelector("input[name='fz_suppAttaque']:checked"); var indSupp = coche ? parseInt(coche.id.replace("fz_suppAttaque", ""), 10) : -1; var uniforme = val("fz_attaque1"); var reste = (m == "2" || m == "3") ? Math.min(nbLignesAttaque(), nbAttaque) : nbAttaque; armee = lireArmee(); var sim = simulerFlood(armee, tdcAtt, tdcCible, m, attaques, uniforme, reste, indSupp); etat.floods = sim; etat.rep = repartirFlood(armee, sim); var priseMax = Commun.priseMax(tdcCible), pct = 0; if (sim[0]){ priseMax = Math.min(sim[0], priseMax); pct = Math.round(priseMax * 100 / tdcCible); tdcAtt += priseMax; tdcCible -= priseMax; } document.getElementById("fz_pourcent0").textContent = pct; document.getElementById("fz_a0").textContent = formater(tdcAtt); document.getElementById("fz_b0").textContent = formater(tdcCible); for (var k = 1; k < sim.length; k++){ if (!document.getElementById("fz_attaque" + k) && !ajouterAttaque(true)) break; document.getElementById("fz_attaque" + k).value = sim[k]; pct = 0; if (attaqueAutorisee(tdcAtt, tdcCible)) { priseMax = Math.min(sim[k], Commun.priseMax(tdcCible)); pct = Math.round(priseMax * 100 / tdcCible); tdcAtt += priseMax; tdcCible -= priseMax; } document.getElementById("fz_pourcent" + k).textContent = pct; var tr = table.rows[k + 2]; tr.cells[3].textContent = formater(tdcAtt); tr.cells[4].textContent = formater(tdcCible); } while(nbLignesAttaque() > Math.max(0, sim.length - 1)) supprimerAttaque(); }
                 for (var i = 1; i < Math.min(4, nbAttaque); i++) ajouterAttaque();
                 if (methodeInit != 0) preparer(false);
                 document.getElementById("fz_methodeFlood").addEventListener("change", function(e){ preparer(false); var cache = e.currentTarget.value == "1" ? "none" : ""; document.getElementById("fz_ajouteAttaque").style.display = cache; document.getElementById("fz_supprimeAttaque").style.display = cache; });
@@ -5670,6 +5689,7 @@
             pageAttaquer();
         }
     }
+
     class Chasseurs {
         static init() {
             if (location.hostname !== 's1.fourmizzz.fr') return;
