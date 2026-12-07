@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Fourmizzz - Outils unifiés
 // @namespace    fourmizzz-outils-reunis
-// @version      1.7.7
+// @version      1.7.8
 // @author       darkfourmis & laiglenoir
 // ==/UserScript==
 
@@ -5207,14 +5207,40 @@
             }
             function copyTable() {
                 if (!last) return;
-                var t = last.totals, rows = ['Camp\tRécupéré (cm²)\tFloods'];
-                rows.push([etiquette(nous) + ' (nous)', t.butin, t.nButin].join('\t'));
-                rows.push(['Autres', t.vol, t.nVol].join('\t'));
-                rows.push(['Bilan notre alliance', t.net, t.floods].join('\t'));
-                rows.push('');
-                rows.push('Auteur\tAlliance\tRécupéré (cm²)\tVolé (cm²)\tNet (cm²)\tFloods');
-                last.players.forEach(function (r) { rows.push([r.name, etiquette(r.tag), r.butin, -r.vol, r.net, r.n].join('\t')); });
-                copyText(rows.join('\n'), document.getElementById('tdc-copy'), 'Copier Bilan');
+                const t = last.totals;
+                const lignes = [];
+                const floods = n => `${n} flood${n > 1 ? 's' : ''}`;
+                const formatCourt = n => {
+                    const valeur = Math.abs(n);
+                    const signe = n > 0 ? '+' : n < 0 ? '-' : '';
+                    const unites = [ [1e12, 'T'], [1e9, 'G'], [1e6, 'M'] ];
+                    for (const [seuil, unite] of unites) {
+                        if (valeur >= seuil) {
+                            return signe + (valeur / seuil).toLocaleString('fr-FR', {
+                                maximumFractionDigits: 2
+                            }) + ' ' + unite;
+                        }
+                    }
+                    return `${signe}${fmt(valeur)} cm²`;
+                };
+                const couleur = t.net > 0 ? '#008000' : '#FF0000';
+                lignes.push('[center][b]Bilan des prises de TdC[/b][/center]');
+                lignes.push('');
+                lignes.push(`Notre alliance a récupéré [b]${fmt(t.butin)} cm²[/b] en ${floods(t.nButin)}.`);
+                lignes.push('');
+                lignes.push(`L’alliance adverse a récupéré [b]${fmt(t.vol)} cm²[/b] en ${floods(t.nVol)}.`);
+                lignes.push('');
+                if (t.net !== 0) {
+                    const nature = t.net > 0 ? 'bénéfice' : 'déficit';
+                    lignes.push(`Cela représente donc un ${nature} de [color=${couleur}][b]${fmt(Math.abs(t.net))} cm²[/b][/color] pour notre alliance.`);
+                    lignes.push('');
+                    lignes.push(`[center][color=${couleur}][b]Bilan : ${formatCourt(t.net)}[/b][/color][/center]`);
+                } else {
+                    lignes.push("Les prises de TdC s’équilibrent entre les deux alliances.");
+                    lignes.push('');
+                    lignes.push('[center][b]Bilan : 0 cm²[/b][/center]');
+                }
+                copyText(lignes.join('\n'), document.getElementById('tdc-copy'), 'Copier Bilan');
             }
             function openPanel() {
                 var p = document.getElementById('tdc-panel');
@@ -5238,6 +5264,7 @@
             Analyses.enregistrer('tdc', 'Bilan TdC', openPanel, () => { last = null; posts = []; excluded = new Set(); corrections = new Map(); const corps = document.getElementById('tdc-body'); if (corps) corps.innerHTML = ''; });
         }
     }
+
     class DonneesJoueur {
         static CACHE_KEY = 'fz_donnees_joueur'; static CACHE_MS = 60 * 60 * 1000; static POSITION_MS = 7 * 24 * 60 * 60 * 1000; static PROFIL_MS = 60 * 60 * 1000; static requetes = new Map();
         static lireCache() { try { const cache = JSON.parse(localStorage.getItem(this.CACHE_KEY)); return cache && cache.pseudo === Commun.pseudo ? cache : {pseudo: Commun.pseudo}; } catch (e) { return {pseudo: Commun.pseudo}; } }
