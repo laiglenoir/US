@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Fourmizzz - Outils unifiés
 // @namespace    fourmizzz-outils-reunis
-// @version      1.7.10
+// @version      1.7.11
 // @author       darkfourmis & laiglenoir
 // ==/UserScript==
 
@@ -342,6 +342,7 @@
         static icones = {
             fz_boutonBilanTdC: ` <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chart-no-axes-combined preview-icon"><path d="M12 16v5"/><path d="M16 14.639V21"/><path d="M20 10.656V21"/><path d="m22 3-8.646 8.646a.5.5 0 0 1-.708 0L9.354 8.354a.5.5 0 0 0-.707 0L2 15"/><path d="M4 18.463V21"/><path d="M8 14.656V21"/></svg> `,
             fz_boutonChasseurs: ` <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-target preview-icon"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg> `,
+            fz_boutonChaineTdc: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>`,
             fz_boutonHorloge: ` <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-clock preview-icon"> <circle cx="12" cy="12" r="10"/> <path d="M12 6v6l4 2"/></svg> `,
             fz_premierPost: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" aria-hidden="true"><defs><linearGradient id="fzPremierPostFl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f6f2ff"/><stop offset="1" stop-color="#8e7fc4"/></linearGradient></defs><path d="M8 1.5L14 8.5H10.2V14H5.8V8.5H2Z" fill="url(#fzPremierPostFl)" stroke="#4a3d7a" stroke-width="1.2" stroke-linejoin="round"/></svg>`,
         };
@@ -5706,7 +5707,8 @@
             const MOI = Commun.pseudo;
             if (!MOI) return;
             const nombre = Commun.nombre;
-            Boutons.ajouter('fz_boutonChasseurs', 'Chasseurs', null, 'alliance.php?Membres#chasseurs');
+            Boutons.ajouter('fz_boutonChaîneTdc', 'Chaîne TdC', null, 'alliance.php?Membres#chasseurs');
+
             if (location.pathname !== "/alliance.php" || location.search.indexOf("Membres") < 0) return;
             function actif (){ return TOUJOURS || location.hash === "#chasseurs"; }
             var donnees = null, classement = null, tColor = null, requeteSujet = null;
@@ -5804,6 +5806,7 @@
             demarrer();
         }
     }
+
     class ConvoiMax {
         static init() {
             if (Commun.comptePlus) return;
