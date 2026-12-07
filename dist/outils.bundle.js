@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Fourmizzz - Outils unifiés
 // @namespace    fourmizzz-outils-reunis
-// @version      1.7.8
+// @version      1.7.9
 // @author       darkfourmis & laiglenoir
 // ==/UserScript==
 
@@ -5225,7 +5225,6 @@
                 };
                 const couleur = t.net > 0 ? '#008000' : '#FF0000';
                 lignes.push('[center][b]Bilan des prises de TdC[/b][/center]');
-                lignes.push('');
                 lignes.push(`Notre alliance a récupéré [b]${fmt(t.butin)} cm²[/b] en ${floods(t.nButin)}.`);
                 lignes.push('');
                 lignes.push(`L’alliance adverse a récupéré [b]${fmt(t.vol)} cm²[/b] en ${floods(t.nVol)}.`);
@@ -5233,11 +5232,9 @@
                 if (t.net !== 0) {
                     const nature = t.net > 0 ? 'bénéfice' : 'déficit';
                     lignes.push(`Cela représente donc un ${nature} de [color=${couleur}][b]${fmt(Math.abs(t.net))} cm²[/b][/color] pour notre alliance.`);
-                    lignes.push('');
                     lignes.push(`[center][color=${couleur}][b]Bilan : ${formatCourt(t.net)}[/b][/color][/center]`);
                 } else {
                     lignes.push("Les prises de TdC s’équilibrent entre les deux alliances.");
-                    lignes.push('');
                     lignes.push('[center][b]Bilan : 0 cm²[/b][/center]');
                 }
                 copyText(lignes.join('\n'), document.getElementById('tdc-copy'), 'Copier Bilan');
