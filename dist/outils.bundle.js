@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Fourmizzz - Outils unifiés
 // @namespace    fourmizzz-outils-reunis
-// @version      1.7.12
+// @version      1.7.13
 // @author       darkfourmis & laiglenoir
 // ==/UserScript==
 
@@ -5707,7 +5707,7 @@
             const MOI = Commun.pseudo;
             if (!MOI) return;
             const nombre = Commun.nombre;
-            Boutons.ajouter('fz_boutonChaineTdc', 'Chaîne TdC', null, 'alliance.php?Membres#chasseurs');
+            Boutons.ajouter('fz_boutonChasseurs', 'Chasseurs', null, 'alliance.php?Membres#chasseurs');
 
             if (location.pathname !== "/alliance.php" || location.search.indexOf("Membres") < 0) return;
             function actif (){ return TOUJOURS || location.hash === "#chasseurs"; }
