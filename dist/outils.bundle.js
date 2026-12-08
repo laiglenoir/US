@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Fourmizzz - Outils unifiés
 // @namespace    fourmizzz-outils-reunis
-// @version      1.7.15
+// @version      1.8.1
 // @author       darkfourmis & laiglenoir
 // ==/UserScript==
 
@@ -5056,7 +5056,40 @@
                         else if ((m = l.match(/fourmis\s+ont\s+conquis\s+([\d\s\u00a0\u202f]+)\s*cm(?:²|2)?(?:.*?Ces terres appartenaient à\s+([^\s.]+))?/i))) { rawB.push({ type: 'butin', target: m[2] || '', amount: parseNum(m[1]) }); }
                         else if ((m = l.match(/(\S+)\s+vous a pris\s+([\d ]+)\s*cm/i))) rawV.push({ type: 'vol', target: m[1], amount: parseNum(m[2]) });
                     });
-                    function pick(sum, raw, label) { if (sum.length) { if (raw.length) { var a = sum.reduce(function (s, e) { return s + e.amount; }, 0); var b = raw.reduce(function (s, e) { return s + e.amount; }, 0); if (a === b) p.notes.push({ warn: false, text: 'Détail ignoré : ' + raw.length + ' ligne(s), même total.' }); else p.notes.push({ warn: true, text: 'Le détail (' + b.toLocaleString('fr-FR') + ') diffère du total (' + a.toLocaleString('fr-FR') + ') pour le ' + label + '. Le total est retenu.' }); } return sum; } return raw; }
+                    function pick(sum, raw, label) {
+                        if (!sum.length) return raw;
+                        if (!raw.length) return sum;
+                        const parJoueur = entries => {
+                            const resultats = new Map();
+                            for (const e of entries) {
+                                const cle = Commun.norm(e.target);
+                                if (!cle) return null;
+                                resultats.set(
+                                    cle,
+                                    (resultats.get(cle) || 0) + e.amount
+                                );
+                            }
+                            return resultats;
+                        };
+                        const a = parJoueur(sum);
+                        const b = parJoueur(raw);
+                        if (
+                            a && b &&
+                            a.size === b.size &&
+                            [...a].every(([pseudo, total]) => b.get(pseudo) === total)
+                        ) {
+                            p.notes.push({
+                                warn: false,
+                                text: 'Détail retenu : ' + raw.length + ' flood(s), mêmes montants par joueur.'
+                            });
+                            return raw;
+                        }
+                        p.notes.push({
+                            warn: true,
+                            text: 'Le détail ne correspond pas au récapitulatif pour le ' + label + '. Le récapitulatif est retenu.'
+                        });
+                        return sum;
+                    }
                     p.entries = pick(sumB, rawB, 'butin').concat(pick(sumV, rawV, 'vol'));
                     if (p.entries.length && p.lines.some(function (l) { return /^Moi(\s|,|$)/.test(l) || /Participants \(messages/i.test(l); })) {
                         p.entries = [];
@@ -5118,6 +5151,9 @@
                 #tdc-panel .tdc-u { font-size: var(--fz-taille-12); }
                 #tdc-panel .tdc-internes { text-align: center; font-size: var(--fz-taille-12); color: var(--fz-texte-secondaire); }
                 #tdc-panel .tdc-scroll { overflow-x: auto; }
+                #tdc-panel .tdc-exclusion { text-align: center; font-style: italic; }
+                #tdc-panel .tdc-summary-copy { min-height: 28px; }
+                #tdc-panel .tdc-copy-detail { float: right; padding: 3px 8px; margin-left: 10px; font-size: var(--fz-taille-12); }
                 #tdc-panel table { font-variant-numeric: tabular-nums; }
                 #tdc-panel th,
                 #tdc-panel td { background: none; color: inherit; }
@@ -5159,7 +5195,17 @@
                     return '<div class="tdc-scroll"><table><thead><tr><th>' + label + '</th><th>Net</th><th>Floods</th></tr></thead><tbody>' + rows +
                         '</tbody><tfoot><tr><td>Total</td><td class="' + (tn < 0 ? 'v' : 'b') + '">' + signed(tn) + '</td><td>' + tf + '</td></tr></tfoot></table></div>';
                 }
-                function det(k, titre, contenu) { return ` <details class="fz-detail" data-k="${k}"${openState[k] ? ' open' : ''}> <summary>${titre}</summary> <div class="tdc-interieur"> ${contenu} </div> </details> `; }
+                function det(k, titre, contenu, idCopie = '', libelleCopie = '') {
+                    return `
+                        <details class="fz-detail" data-k="${k}"${openState[k] ? ' open' : ''}>
+                            <summary${idCopie ? ' class="tdc-summary-copy"' : ''}>
+                                ${titre}
+                                ${idCopie ? `<button type="button" class="fz-bouton tdc-copy-detail" id="${idCopie}">${libelleCopie}</button>` : ''}
+                            </summary>
+                            <div class="tdc-interieur">${contenu}</div>
+                        </details>
+                    `;
+                }
                 var select = multi ? '<div class="tdc-nous">Notre alliance : <select id="tdc-nous">' + groups.map(function (g) {
                 return '<option value="' + esc(g) + '"' + (g === nous ? ' selected' : '') + '>' + esc(etiquette(g)) + '</option>';
                 }).join('') + '</select><div class="tdc-note">Le sens des mouvements est déterminé par les alliances des joueurs identifiés.</div></div>' : '';
@@ -5205,10 +5251,31 @@
                         <div class="fz-carte tdc-tile fz-echec"> <div class="tdc-k">Terrain perdu</div> <div class="tdc-n">${signed(-t.vol)}</div> <div class="tdc-u"> ${t.nVol} flood${t.nVol > 1 ? 's' : ''} </div> </div>
                         <div class="fz-carte tdc-tile"> <div class="tdc-k">Bilan net</div> <div class="tdc-n ${couleurBilan}"> ${signed(t.net)} </div> <div class="tdc-u"> ${t.floods} flood${t.floods > 1 ? 's' : ''} </div> </div>
                     </div>
+                    <div class="tdc-note tdc-exclusion">
+                        Attention : tous les RC d'un post contenant une conversation privée copiée sont ignorés (ligne commençant par « Moi » ou contenant « Participants (messages »).
+                    </div>
                     ${t.nInternes > 0 ? ` <div class="tdc-internes"> Internes exclus : ${t.nInternes} (${fmt(t.internes)} cm²) </div> ` : ''}
                     ` + (phrase ? '<div class="tdc-phrase">' + esc(phrase) + '</div>' : '') + select + camps +
-                    det('joueurs', 'Par auteur du post', '<p class="tdc-note">Le membre qui a écrit le post (ex. Guitube).</p>' + table(last.players, 'Auteur', function (r) { return esc(r.name) + (multi ? ' <span class="tdc-sub">' + esc(etiquette(r.tag)) + '</span>' : ''); })) +
-                    det('cibles', 'Par joueur cité dans le post', '<p class="tdc-note">Le joueur nommé après « Butin chez » ou « Vol par » (ex. mydolle).</p>' + table(last.targets, 'Joueur cité', function (r) { return esc(r.name); })) +
+                    det(
+                        'joueurs',
+                        'Par auteur du post',
+                        '<p class="tdc-note">Le membre qui a écrit le post (ex. Guitube).</p>' +
+                        table(last.players, 'Auteur', function (r) {
+                            return esc(r.name) + (multi ? ' <span class="tdc-sub">' + esc(etiquette(r.tag)) + '</span>' : '');
+                        }),
+                        'tdc-copy-auteurs',
+                        'Copier par auteur'
+                    ) +
+                    det(
+                        'cibles',
+                        'Par joueur cité dans le post',
+                        '<p class="tdc-note">Le joueur nommé après « Butin chez » ou « Vol par » (ex. mydolle).</p>' +
+                        table(last.targets, 'Joueur cité', function (r) {
+                            return esc(r.name);
+                        }),
+                        'tdc-copy-cibles',
+                        'Copier par joueur'
+                    ) +
                     det('posts', 'Posts lus (' + t.used + ', ' + t.ignored + ' ignoré' + (t.ignored > 1 ? 's' : '') + ')', '<p class="tdc-note">Décochez un post pour l’exclure du bilan.</p>' + list);
             }
             function refresh(texte) { excluded = new Set(); posts = parsePosts(texte, new Date()); corrections = new Map(); forumPartage = posts.some((p) => !!p.tagPost); auteurs = construireAuteurs(posts); var s = {}; posts.forEach(function (p) { if (p.entries.length) s[p.tagPost] = true; }); groups = Object.keys(s); var st = lireNous(); nous = Commun.alliance || ((st !== null && st.startsWith('t:')) ? st.slice(2) : ''); draw(); }
@@ -5243,19 +5310,55 @@
                 };
                 const couleur = t.net > 0 ? '#008000' : '#FF0000';
                 lignes.push('[center][b]Bilan des prises de TdC[/b][/center]');
-                lignes.push(`Notre alliance a récupéré [b]${fmt(t.butin)} cm²[/b] en ${floods(t.nButin)}.`);
-                lignes.push('');
-                lignes.push(`L’alliance adverse a récupéré [b]${fmt(t.vol)} cm²[/b] en ${floods(t.nVol)}.`);
-                lignes.push('');
+                if (t.butin > 0) {
+                    lignes.push(`Notre alliance a récupéré [b]${fmt(t.butin)} cm²[/b] en ${floods(t.nButin)}.`);
+                    lignes.push('');
+                }
+                if (t.vol > 0) {
+                    lignes.push(`L’alliance adverse a récupéré [b]${fmt(t.vol)} cm²[/b] en ${floods(t.nVol)}.`);
+                    lignes.push('');
+                }
                 if (t.net !== 0) {
                     const nature = t.net > 0 ? 'bénéfice' : 'déficit';
                     lignes.push(`Cela représente donc un ${nature} de [color=${couleur}][b]${fmt(Math.abs(t.net))} cm²[/b][/color] pour notre alliance.`);
                     lignes.push(`[center][color=${couleur}][b]Bilan : ${formatCourt(t.net)}[/b][/color][/center]`);
+                } else if (t.butin > 0 || t.vol > 0) {
+                    lignes.push('[center][b]Bilan équilibré[/b][/center]');
                 } else {
-                    lignes.push("Les prises de TdC s’équilibrent entre les deux alliances.");
-                    lignes.push('[center][b]Bilan : 0 cm²[/b][/center]');
+                    lignes.push('Aucune prise de TdC comptabilisée.');
                 }
                 copyText(lignes.join('\n'), document.getElementById('tdc-copy'), 'Copier Bilan');
+            }
+            function copyDetail(parAuteur, bouton) {
+                if (!last) return;
+                const t = last.totals;
+                const liste = parAuteur ? last.players : last.targets;
+                const titre = parAuteur
+                    ? 'Bilan des prises de TdC par auteur du post'
+                    : 'Bilan des prises de TdC par joueur cité';
+                const libelle = parAuteur ? 'Copier par auteur' : 'Copier par joueur';
+                const floods = n => `${n} flood${n > 1 ? 's' : ''}`;
+                const bilanColore = n => {
+                    if (n === 0) return '[b]Bilan équilibré[/b]';
+                    const couleur = n > 0 ? '#008000' : '#FF0000';
+                    return `[color=${couleur}][b]${signed(n)} cm²[/b][/color]`;
+                };
+                const lignes = [ `[center][b]${titre}[/b][/center]`, '' ];
+                for (const r of liste) {
+                    if (r.butin === 0 && r.vol === 0) continue;
+                    const nom = r.name || 'Joueur non identifié';
+                    const alliance = parAuteur && r.tag ? ` [${r.tag}]` : '';
+                    if (parAuteur) {
+                        lignes.push(`[b]${nom}${alliance}[/b]`);
+                        if (r.butin > 0) { lignes.push(`Terrain pris : ${fmt(r.butin)} cm²`); }
+                        if (r.vol > 0) { lignes.push(`Terrain perdu : ${fmt(r.vol)} cm²`); }
+                        lignes.push(`Bilan : ${bilanColore(r.net)} (${floods(r.n)})`);
+                    } else { lignes.push(`[b]${nom}[/b] : ${bilanColore(r.net)} (${floods(r.n)})`); }
+                    lignes.push('');
+                }
+                if (t.butin === 0 && t.vol === 0) { lignes.push('Aucune prise de TdC comptabilisée.');
+                } else { lignes.push(`[center][b]Bilan total :[/b] ${bilanColore(t.net)} (${floods(t.floods)})[/center]`); }
+                copyText(lignes.join('\n'), bouton, libelle);
             }
             function openPanel() {
                 var p = document.getElementById('tdc-panel');
@@ -5266,6 +5369,14 @@
                     Analyses.contenu.appendChild(p);
                     document.getElementById('tdc-refresh').onclick = () => refresh(SourceDonnees.texteForum());
                     document.getElementById('tdc-copy').onclick = copyTable;
+                    document.getElementById('tdc-body').addEventListener('click', function (e) {
+                        const bouton = e.target.closest('.tdc-copy-detail');
+                        if (!bouton) return;
+                        e.preventDefault();
+                        e.stopPropagation();
+                        if (bouton.id === 'tdc-copy-auteurs') { copyDetail(true, bouton);
+                        } else if (bouton.id === 'tdc-copy-cibles') { copyDetail(false, bouton); }
+                    });
                     document.getElementById('tdc-body').addEventListener('change', function (e) {
                     if (e.target.id === 'tdc-nous') { nous = e.target.value; ecrireNous('t:' + nous); draw(); return; }
                     if (e.target.matches('.tdc-affiliation')) { const cle = Commun.norm(e.target.dataset.pseudo); if (e.target.value === 'nous') corrections.set(cle, nous); else if (e.target.value === 'autre') corrections.set(cle, '__autre__'); else corrections.delete(cle); draw(); return; }
