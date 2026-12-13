@@ -1,0 +1,369 @@
+// ==UserScript==
+// @name         Fourmizzz - Loader - Outils
+// @namespace    fourmizzz-loader-outils
+// @version      1.2.8
+// @description  Chargeur dynamique avec diagnostic et cache local
+// @match        *://*.fourmizzz.fr/*
+// @author       laiglenoir
+// @updateURL    https://raw.githubusercontent.com/laiglenoir/US/main/fzzz-loader-outils.user.js
+// @downloadURL  https://raw.githubusercontent.com/laiglenoir/US/main/fzzz-loader-outils.user.js
+// @run-at       document-end
+// @noframes
+// @grant        GM_xmlhttpRequest
+// @grant        GM_getValue
+// @grant        GM_setValue
+// @grant        GM_deleteValue
+// @grant        GM_listValues
+// @grant        GM_info
+// @grant        GM_registerMenuCommand
+// @grant        GM.xmlHttpRequest
+// @grant        GM.getValue
+// @grant        GM.setValue
+// @grant        GM.deleteValue
+// @grant        GM.listValues
+// @grant        GM.info
+// @grant        GM.registerMenuCommand
+// @connect      raw.githubusercontent.com
+// ==/UserScript==
+(function () {
+    'use strict';
+    const moderne = typeof GM !== 'undefined' ? GM : {};
+    const api = {
+        get: moderne.getValue?.bind(moderne) ?? (typeof GM_getValue === 'function' ? GM_getValue : null),
+        set: moderne.setValue?.bind(moderne) ?? (typeof GM_setValue === 'function' ? GM_setValue : null),
+        list: moderne.listValues?.bind(moderne) ?? (typeof GM_listValues === 'function' ? GM_listValues : null),
+        del: moderne.deleteValue?.bind(moderne) ?? (typeof GM_deleteValue === 'function' ? GM_deleteValue : null),
+        http: moderne.xmlHttpRequest?.bind(moderne) ?? (typeof GM_xmlhttpRequest === 'function' ? GM_xmlhttpRequest : null),
+        menu: moderne.registerMenuCommand?.bind(moderne) ?? (typeof GM_registerMenuCommand === 'function' ? GM_registerMenuCommand : null),
+        info: moderne.info ?? (typeof GM_info !== 'undefined' ? GM_info : {})
+    };
+    class Loader {
+        static URL = 'https://raw.githubusercontent.com/laiglenoir/US/main/';
+        static FICHIER_LOADER = 'fzzz-loader-outils.user.js';
+        static verificationLoaderEnCours = false;
+        static etatLoader = { distante: 'non vérifiée', verification: 'aucune', erreur: '' };
+        static CLE_MANIFEST = 'cache:manifest';
+        static PREFIXE_CACHE = 'cache:script:';
+        static CACHE_VALIDITE = 15 * 60 * 1000;
+        static CACHE_EXPIRATION = 3 * 24 * 60 * 60 * 1000;
+        static TIMEOUT = 30000;
+        static journal = [];
+        static etats = {};
+        static memoire = new Map();
+        static occupé = false;
+        static log(...args) {
+            const ligne = new Date().toLocaleString('fr-FR') + ' — ' + args.join(' ');
+            this.journal.push(ligne);
+            if (this.journal.length > 200) this.journal.shift();
+            console.log('[Fzzz-Loader]', ...args);
+            this.afficher();
+        }
+        static async lire(cle) {
+            if (this.memoire.has(cle)) return this.memoire.get(cle);
+            try {
+                if (api.get) return await api.get(cle, null);
+            } catch (e) { this.log('Lecture cache :', e.message); }
+            return null;
+        }
+        static async ecrire(cle, valeur) {
+            this.memoire.set(cle, valeur);
+            try {
+                if (!api.set) throw new Error('API de stockage indisponible');
+                await api.set(cle, valeur);
+                return true;
+            } catch (e) { this.log('Cache non persisté :', e.message); return false; }
+        }
+        static async supprimer(cle) {
+            this.memoire.set(cle, null);
+            if (api.del) await api.del(cle);
+            else if (api.set) await api.set(cle, null);
+            else throw new Error('Suppression indisponible');
+        }
+        static age(cache) {
+            const age = Date.now() - new Date(cache?.date ?? 'invalide').getTime();
+            return Number.isFinite(age) && age >= 0 ? age : Infinity;
+        }
+        static async telecharger(fichier) {
+            this.log('Requête GitHub :', fichier);
+            const url = this.URL + fichier + '?t=' + Date.now();
+            const verifier = r => {
+                if (r.status !== 200) {
+                    const e = new Error('HTTP ' + r.status);
+                    e.status = r.status;
+                    throw e;
+                }
+                if (typeof r.responseText !== 'string' || !r.responseText.trim()) throw new Error('Fichier vide');
+                return r.responseText;
+            };
+            if (!api.http) {
+                const controle = new AbortController();
+                const timer = setTimeout(() => controle.abort(), this.TIMEOUT);
+                try {
+                    const r = await fetch(url, {cache: 'no-store', signal: controle.signal});
+                    return verifier({status: r.status, responseText: await r.text()});
+                } finally { clearTimeout(timer); }
+            }
+            return new Promise((resolve, reject) => {
+                let termine = false;
+                let requete;
+                const finir = (e, r) => {
+                    if (termine) return;
+                    termine = true;
+                    clearTimeout(timer);
+                    if (e) reject(e);
+                    else { try { resolve(verifier(r)); } catch (err) { reject(err); } }
+                };
+                const timer = setTimeout(() => {
+                    finir(new Error('Délai dépassé'));
+                    try { requete?.abort?.(); } catch (_) {}
+                }, this.TIMEOUT);
+                try {
+                    requete = api.http({method: 'GET', url, timeout: this.TIMEOUT,
+                        onload: r => finir(null, r),
+                        onerror: () => finir(new Error('Erreur réseau')),
+                        ontimeout: () => finir(new Error('Délai dépassé')),
+                        onabort: () => finir(new Error('Requête annulée'))});
+                    if (typeof requete?.then === 'function') requete.then(r => finir(null, r), e => finir(e));
+                } catch (e) { finir(e); }
+            });
+        }
+        static validerManifest(liste) {
+            if (!Array.isArray(liste) || liste.some(f => typeof f !== 'string' || !/^(?:[a-zA-Z0-9_-][a-zA-Z0-9_.-]*\/)*[a-zA-Z0-9_-][a-zA-Z0-9_.-]*\.js$/.test(f))) throw new Error('Manifeste invalide');
+            return [...new Set(liste)];
+        }
+        static async nettoyer(liste) {
+            if (!api.list) { this.log('Liste du cache indisponible'); return; }
+            try {
+                for (const cle of await api.list()) {
+                    if (cle.startsWith(this.PREFIXE_CACHE) && !liste.includes(cle.slice(this.PREFIXE_CACHE.length))) await this.supprimer(cle);
+                }
+            } catch (e) { this.log('Nettoyage :', e.message); }
+        }
+        static async manifeste(force) {
+            const cache = await this.lire(this.CLE_MANIFEST);
+            if (!force && this.age(cache) < this.CACHE_VALIDITE) {
+                try { return {liste: this.validerManifest(cache.liste), distant: false}; } catch (_) {}
+            }
+            try {
+                const liste = this.validerManifest(JSON.parse(await this.telecharger('manifest-outils.json')));
+                const persiste = await this.ecrire(this.CLE_MANIFEST, {liste, date: new Date().toISOString()});
+                await this.nettoyer(liste);
+                this.log('Manifeste GitHub reçu');
+                return {liste, distant: true, persiste};
+            } catch (e) {
+                this.log('Manifeste :', e.message);
+                if (!force && this.age(cache) < this.CACHE_EXPIRATION) return {liste: this.validerManifest(cache.liste), distant: false};
+                throw e;
+            }
+        }
+        static version(source) {
+            return source?.match(/\/\/\s*==UserScript==([\s\S]*?)\/\/\s*==\/UserScript==/)?.[1].match(/^\s*\/\/\s*@version\s+(\S+)/m)?.[1] ?? 'inconnue';
+        }
+        static compiler(source) {
+            const info = {...api.info, script: {...api.info?.script, version: this.version(source)}};
+            const menu = (...args) => {
+                if (!api.menu) return;
+                try { Promise.resolve(api.menu(...args)).catch(e => this.log('Menu :', e.message)); } catch (e) { this.log('Menu :', e.message); }
+            };
+            const fn = new Function('GM_info', 'GM_registerMenuCommand', source);
+            return () => fn(info, menu);
+        }
+        static async charger(fichier, force) {
+            const cle = this.PREFIXE_CACHE + fichier;
+            const cache = await this.lire(cle);
+            const etat = this.etats[fichier] ??= {};
+            etat.cache = this.version(cache?.source);
+            etat.date = cache?.date ?? 'aucune';
+            const utiliser = (c, origine) => {
+                if (!c?.source || this.age(c) >= this.CACHE_EXPIRATION) throw new Error('Aucun cache utilisable');
+                this.compiler(c.source)();
+                etat.executee = this.version(c.source);
+                etat.origine = origine;
+                this.log(fichier, origine, etat.executee);
+            };
+            if (!force && cache?.source && this.age(cache) < this.CACHE_VALIDITE) {
+                try { utiliser(cache, 'Cache valide'); return true; } catch (e) { this.log('Cache :', e.message); }
+            }
+            let source, fn;
+            try {
+                etat.verification = new Date().toISOString();
+                source = await this.telecharger(fichier);
+                etat.distante = this.version(source);
+                fn = this.compiler(source);
+            } catch (e) {
+                etat.erreur = e.message;
+                this.log(fichier, e.message);
+                if (e.status === 404 || e.status === 410) { await this.supprimer(cle); return false; }
+                if (!force) { utiliser(cache, 'Cache de secours'); return true; }
+                return false;
+            }
+            const nouveau = {source, date: new Date().toISOString()};
+            if (!force) {
+                // Ne jamais réexécuter un autre bundle après une erreur partielle.
+                fn();
+                etat.executee = this.version(source);
+                etat.origine = 'GitHub';
+            }
+            const persiste = await this.ecrire(cle, nouveau);
+            etat.cache = this.version(source);
+            etat.date = nouveau.date;
+            etat.erreur = persiste ? '' : 'Cache non persisté';
+            this.log(fichier, 'Téléchargé', etat.cache);
+            return persiste;
+        }
+        static async actualiser(force = false) {
+            if (this.occupé) return;
+            this.occupé = true;
+            this.afficher();
+            try {
+                const m = await this.manifeste(force);
+                let ok = !force || m.persiste;
+                for (const fichier of m.liste) {
+                    try { if (!await this.charger(fichier, force)) ok = false; }
+                    catch (e) { ok = false; this.log(fichier, e.message); }
+                }
+                if (force && ok) { this.log('Actualisation réussie — rechargement'); location.reload(); }
+                else this.log(force ? 'Actualisation incomplète — aucun rechargement automatique' : 'Chargement terminé');
+            } catch (e) { this.log(e.message); }
+            finally { this.occupé = false; this.afficher(); }
+        }
+        static async vider() {
+            if (this.occupé || !confirm('Vider le cache du Loader ? Les outils déjà exécutés restent actifs jusqu’au rechargement.')) return;
+            this.occupé = true;
+            try {
+                const m = await this.lire(this.CLE_MANIFEST);
+                const cles = new Set([this.CLE_MANIFEST, ...Object.keys(this.etats).map(f => this.PREFIXE_CACHE + f)]);
+                if (Array.isArray(m?.liste)) for (const f of m.liste) cles.add(this.PREFIXE_CACHE + f);
+                if (api.list) for (const cle of await api.list()) if (cle.startsWith(this.PREFIXE_CACHE)) cles.add(cle);
+                for (const cle of cles) await this.supprimer(cle);
+                for (const e of Object.values(this.etats)) { e.cache = 'vidé'; e.date = 'aucune'; }
+                this.log('Cache vidé.');
+            } catch (e) { this.log('Suppression :', e.message); }
+            finally { this.occupé = false; this.afficher(); }
+        }
+        static versionLoader() { return api.info?.script?.version ?? 'inconnue'; }
+        static async verifierLoader() {
+            if (this.verificationLoaderEnCours) return;
+            this.verificationLoaderEnCours = true;
+            this.etatLoader.verification = new Date().toISOString();
+            this.etatLoader.distante = 'vérification en cours';
+            this.etatLoader.erreur = '';
+            this.afficher();
+            try {
+                const source = await this.telecharger(this.FICHIER_LOADER);
+                const version = this.version(source);
+                if (version === 'inconnue') { throw new Error('Version distante introuvable'); }
+                this.etatLoader.distante = version;
+                this.log('Version distante du Loader :', version);
+            } catch (e) {
+                this.etatLoader.distante = 'indisponible';
+                this.etatLoader.erreur = e.message;
+                this.log('Vérification du Loader :', e.message);
+            } finally {
+                this.verificationLoaderEnCours = false;
+                this.afficher();
+            }
+        }
+        static diagnostic() {
+            return [
+                'Loader ' + this.versionLoader(),
+                'Gestionnaire : ' + (api.info?.scriptHandler ?? 'inconnu'),
+                'API : ' + Object.entries(api)
+                    .filter(([k]) => k !== 'info')
+                    .map(([k, v]) => k + '=' + Boolean(v))
+                    .join(', '),
+                '',
+                'LOADER',
+                '    installée : ' + this.versionLoader(),
+                '    distante : ' + this.etatLoader.distante,
+                '    vérification : ' + this.etatLoader.verification,
+                '    erreur : ' + this.etatLoader.erreur,
+                '',
+                'OUTILS',
+                'Cache : 15 min / secours : 3 jours',
+                ...Object.entries(this.etats).flatMap(([f, e]) => [
+                    f,
+                    ...Object.entries(e).map(([k, v]) => '    ' + k + ' : ' + v)
+                ]),
+                '',
+                ...this.journal
+            ].join('\n');
+        }
+        static afficher() {
+            if (!this.sortie) return;
+            this.sortie.value = this.diagnostic();
+            for (const b of this.actions) b.disabled = this.occupé;
+        }
+        static interface() {
+            if (document.getElementById('fz-loader-diagnostic')) return false;
+            const racine = document.createElement('div');
+            racine.id = 'fz-loader-diagnostic';
+            const shadow = racine.attachShadow({mode: 'open'});
+            shadow.innerHTML = `<style>
+                :host { font: 14px Arial,sans-serif; color: #38240e; }
+                button { font: inherit; color: #38240e; background: #e4c47d; border: 1px solid #88602c; border-radius: 6px; padding: 8px; cursor: pointer; }
+                dialog { position: fixed; inset: 0; margin: auto; width: min(440px,calc(100vw - 16px)); max-height: 75vh; overflow: auto; box-sizing: border-box; background: #dfc28a; border: 1px solid #88602c; border-radius: 10px; padding: 12px; z-index: 2147483647; box-shadow: 0 3px 15px #0005; }
+                dialog:not([open]) { display: none; } textarea { box-sizing: border-box; width: 100%; height: 34vh; font: 12px monospace; background: #fff4d9; color: #38240e; }
+                .actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+                </style>
+                <dialog aria-label="Diagnostic du Loader">
+                    <strong>Diagnostic du Loader ${this.versionLoader()}</strong>
+                    <div class="actions">
+                        <button id="maj-loader">Mettre à jour le Loader</button>
+                        <button id="maj">Forcer la mise à jour des outils</button>
+                        <button id="vider">Vider le cache</button>
+                        <button id="copier">Copier le diagnostic</button>
+                        <button id="fermer">Fermer</button>
+                    </div>
+                    <textarea readonly aria-label="Diagnostic"></textarea>
+                </dialog>`;
+            const panneau = shadow.querySelector('dialog');
+            this.sortie = shadow.querySelector('textarea');
+            const majLoader = shadow.querySelector('#maj-loader');
+            const maj = shadow.querySelector('#maj');
+            const vider = shadow.querySelector('#vider');
+            this.actions = [majLoader, maj, vider];
+            const ouvrir = () => {
+                this.afficher();
+                if (!panneau.open) { panneau.showModal(); this.verifierLoader(); }
+            };
+            majLoader.onclick = () => {
+                window.open(
+                    this.URL + this.FICHIER_LOADER + '?t=' + Date.now(),
+                    '_blank',
+                    'noopener,noreferrer'
+                );
+            };
+            shadow.querySelector('#fermer').onclick = () => panneau.close();
+            maj.onclick = () => this.actualiser(true);
+            vider.onclick = () => this.vider();
+            shadow.querySelector('#copier').onclick = async () => {
+                try { await navigator.clipboard.writeText(this.diagnostic()); this.log('Diagnostic copié'); }
+                catch (_) { this.sortie.focus(); this.sortie.select(); this.sortie.setSelectionRange(0, this.sortie.value.length); }
+            };
+            document.body.append(racine);
+            const integrer = () => {
+                const parametres = document.getElementById('rc-parametres-dialog');
+                if (!parametres || parametres.querySelector('#fz-loader-parametres')) return;
+                const bouton = document.createElement('button');
+                bouton.id = 'fz-loader-parametres';
+                bouton.type = 'button';
+                bouton.className = 'fz-bouton';
+                bouton.textContent = 'Diagnostic du Loader';
+                bouton.addEventListener('click', ouvrir);
+                (parametres.querySelector('.fz-actions') ?? parametres).append(bouton);
+            };
+            const observer = new MutationObserver(integrer);
+            observer.observe(document.body, {childList: true, subtree: true});
+            integrer();
+            if (api.menu) {
+                try {
+                    Promise.resolve(api.menu('Diagnostic du Loader', ouvrir)).catch(() => {});
+                } catch (_) {}
+            }
+            this.afficher();
+            return true;
+        }
+    }
+    if (Loader.interface()) Loader.actualiser();
+})();
