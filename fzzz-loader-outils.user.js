@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Fourmizzz - Loader - Outils
 // @namespace    fourmizzz-loader-outils
-// @version      1.2.8
+// @version      1.2.9
 // @description  Chargeur dynamique avec diagnostic et cache local
 // @match        *://*.fourmizzz.fr/*
 // @author       laiglenoir
@@ -51,6 +51,12 @@
         static etats = {};
         static memoire = new Map();
         static occupé = false;
+        static formaterDuree(ms) {
+            if (ms % 86400000 === 0) return ms / 86400000 + ' jours';
+            if (ms % 3600000 === 0) return ms / 3600000 + ' h';
+            if (ms % 60000 === 0) return ms / 60000 + ' min';
+            return ms / 1000 + ' s';
+        }
         static log(...args) {
             const ligne = new Date().toLocaleString('fr-FR') + ' — ' + args.join(' ');
             this.journal.push(ligne);
@@ -280,7 +286,7 @@
                 '    erreur : ' + this.etatLoader.erreur,
                 '',
                 'OUTILS',
-                'Cache : 15 min / secours : 3 jours',
+                `Cache : ${this.formaterDuree(this.CACHE_VALIDITE)} / expiration : ${this.formaterDuree(this.CACHE_EXPIRATION)}`,
                 ...Object.entries(this.etats).flatMap(([f, e]) => [
                     f,
                     ...Object.entries(e).map(([k, v]) => '    ' + k + ' : ' + v)
@@ -304,16 +310,20 @@
                 button { font: inherit; color: #38240e; background: #e4c47d; border: 1px solid #88602c; border-radius: 6px; padding: 8px; cursor: pointer; }
                 dialog { position: fixed; inset: 0; margin: auto; width: min(440px,calc(100vw - 16px)); max-height: 75vh; overflow: auto; box-sizing: border-box; background: #dfc28a; border: 1px solid #88602c; border-radius: 10px; padding: 12px; z-index: 2147483647; box-shadow: 0 3px 15px #0005; }
                 dialog:not([open]) { display: none; } textarea { box-sizing: border-box; width: 100%; height: 34vh; font: 12px monospace; background: #fff4d9; color: #38240e; }
+                #fermer { position: absolute; top: 5px; right: 5px; display: inline-flex; align-items: center; justify-content: center; appearance: none; width: 30px; height: 30px; border: 0; padding: 0; background: transparent; color: #b90000; font: 900 29px/1 Arial, sans-serif; cursor: pointer; }
+                #fermer:hover { color: #e00000; }
+                #fermer:focus-visible { outline: 2px solid #b90000; outline-offset: 1px; }
+                dialog > strong { display: block; padding-right: 28px; }
                 .actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
                 </style>
                 <dialog aria-label="Diagnostic du Loader">
+                    <button id="fermer" type="button" aria-label="Fermer" title="Fermer">×</button>
                     <strong>Diagnostic du Loader ${this.versionLoader()}</strong>
                     <div class="actions">
                         <button id="maj-loader">Mettre à jour le Loader</button>
                         <button id="maj">Forcer la mise à jour des outils</button>
                         <button id="vider">Vider le cache</button>
                         <button id="copier">Copier le diagnostic</button>
-                        <button id="fermer">Fermer</button>
                     </div>
                     <textarea readonly aria-label="Diagnostic"></textarea>
                 </dialog>`;
@@ -335,6 +345,17 @@
                 );
             };
             shadow.querySelector('#fermer').onclick = () => panneau.close();
+            const dehors = event => {
+                if (event.target !== panneau) return false;
+                const r = panneau.getBoundingClientRect();
+                return event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom;
+            };
+            let appuiDehors = false;
+            panneau.addEventListener('pointerdown', event => { appuiDehors = dehors(event); });
+            panneau.addEventListener('click', event => {
+                if (appuiDehors && dehors(event)) panneau.close();
+                appuiDehors = false;
+            });
             maj.onclick = () => this.actualiser(true);
             vider.onclick = () => this.vider();
             shadow.querySelector('#copier').onclick = async () => {
