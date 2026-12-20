@@ -1,9 +1,0 @@
-Fourmizzz — Lanceur de chasses 0.4.0
-
-Installation : désactivez les anciennes versions du lanceur. Importez le fichier .user.js dans Tampermonkey ou Userscripts (Safari). Ouvrez la page Ressources du serveur s1.
-
-Sources : Outiiil 2.0.1.1, js/class/Armee.js, js/content.js, js/class/Joueur.js, js/page/Ressource.js, js/class/Utils.js. Noms des troupes repris du userscript 0.2.0 fourni. Licence GPL-3.0 incluse.
-
-Chaque chasse nécessite un clic et une confirmation. Avant chaque POST : vérification des effectifs, GET AcquerirTerrain.php, sélection du dernier #t, contrôle de renouvellement, POST selon le mapping original. Aucun renvoi automatique. En cas de refus, vérifier la page et la console ou l’onglet Réseau (ne pas diffuser les jetons ou cookies).
-
-Tests : node --check ; Chromium avec DOM et fetch simulés, deux chasses, deux jetons distincts, ordre des 14 champs vérifié contre les lignes affichées. Aucun accès au serveur réel, ni test dans Tampermonkey ou Safari réel. Les formules historiques et les coefficients de pertes ne sont pas certifiés pour les règles actuelles. La recherche de répartition est heuristique ; elle peut refuser des configurations réalisables. Les niveaux de recherche et le terrain sont lus au chargement ; les effectifs sont revérifiés avant chaque envoi.
