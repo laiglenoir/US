@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Fourmizzz - Outils unifiés
 // @namespace    fourmizzz-outils-reunis
-// @version      2.2.9
+// @version      2.3.0
 // @author       darkfourmis & laiglenoir
 // ==/UserScript==
 
@@ -522,10 +522,10 @@
             fz_boutonChasseurs: ` <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-target preview-icon"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg> `,
             fz_boutonChaineTdc: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>`,
             fz_boutonHorloge: ` <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-clock preview-icon"> <circle cx="12" cy="12" r="10"/> <path d="M12 6v6l4 2"/></svg> `,
-            fz_boutonOutils: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path d="M22 20v-6a4 4 0 0 1 4-4h12a4 4 0 0 1 4 4v6" fill="none" stroke="white" stroke-width="5"/><rect x="6" y="20" width="52" height="34" rx="6" fill="white"/><path d="M6 34h52M27 29v10h10V29" stroke="#39462d" stroke-width="4" fill="none"/></svg>',
+            fz_boutonOutils: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="#434343" fill-rule="evenodd"><g transform="translate(0 1)"><path d="M14.217,14.949 C14.748,15.482 15.076,15.103 15.512,14.668 C15.948,14.233 16.326,13.904 15.795,13.372 C15.795,13.372 8.393,5.977 6.565,4.154 L4.987,5.731 L14.217,14.949 L14.217,14.949 Z"/><path d="M2.048,7.015 L2.662,6.411 C2.662,6.411 2.391,5.668 2.788,5.312 C3.185,4.956 3.855,5.176 3.855,5.176 L6.01,3.093 C6.01,3.093 5.859,2.01 6.059,1.81 C6.259,1.61 8.494,0.521 8.71,0.303 L8.251,-0.156 C8.251,-0.156 5.123,0.22 4.784,0.558 C4.585,0.758 3.096,2.262 2.034,3.324 C2.034,3.324 2.3,4.083 1.95,4.433 C1.599,4.784 0.809,4.533 0.809,4.533 C0.436,4.906 0.186,5.155 0.186,5.155 C-0.077,5.42 0.078,5.792 0.401,6.115 L1.087,6.801 C1.412,7.125 1.785,7.278 2.048,7.015 L2.048,7.015 Z"/><path d="M11.733,5.515 C12.81,6.026 14.161,5.869 15.055,4.975 C15.745,4.285 16.019,3.336 15.872,2.444 L14.351,3.963 L13.057,4.284 L11.595,2.842 L11.938,1.505 L13.445,0.017 C12.552,-0.129 11.543,0.082 10.853,0.773 C9.958,1.668 9.836,3.052 10.347,4.13 L9.353,5.123 C9.79,5.558 10.257,6.025 10.741,6.508 L11.733,5.515 L11.733,5.515 Z"/><path d="M7.432,10.119 L5.927,8.615 L4.619,9.924 C4.537,10.004 4.479,10.095 4.438,10.19 C4.361,10.16 4.318,10.159 4.291,10.17 C4.041,10.087 3.777,10.031 3.5,10.031 C2.119,10.031 1,11.136 1,12.5 C1,13.864 2.119,14.969 3.5,14.969 C4.881,14.969 6,13.864 6,12.5 C6,12.217 5.941,11.949 5.854,11.696 C5.849,11.672 5.848,11.65 5.834,11.615 C5.938,11.572 6.036,11.514 6.122,11.427 L7.432,10.119 L7.432,10.119 Z M3.5,13.938 C2.688,13.938 2.031,13.295 2.031,12.5 C2.031,11.705 2.687,11.062 3.5,11.062 C4.313,11.062 4.969,11.705 4.969,12.5 C4.969,13.295 4.312,13.938 3.5,13.938 L3.5,13.938 Z"/></g></svg>',
             fz_boutonConfiguration: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2h2l.6 3a8 8 0 0 1 2 .9l2.7-1.6 1.4 1.4-1.6 2.7a8 8 0 0 1 .9 2l3 .6v2l-3 .6a8 8 0 0 1-.9 2l1.6 2.7-1.4 1.4-2.7-1.6a8 8 0 0 1-2 .9l-.6 3h-2l-.6-3a8 8 0 0 1-2-.9l-2.7 1.6-1.4-1.4 1.6-2.7a8 8 0 0 1-.9-2L2 13v-2l3-.6a8 8 0 0 1 .9-2L4.3 5.7l1.4-1.4 2.7 1.6a8 8 0 0 1 2-.9L11 2Z"/><circle cx="12" cy="12" r="3"/></svg>',
         };
-        static icone(id, groupe = null) {
+        static icone(id) {
             const span = document.createElement('span');
             span.className = 'fz-icone-outil';
             span.setAttribute('aria-hidden', 'true');
@@ -535,17 +535,11 @@
                 span.style.setProperty('-webkit-mask', 'url("' + url + '") center/contain no-repeat');
                 span.style.setProperty('mask', 'url("' + url + '") center/contain no-repeat');
                 span.style.setProperty('background', 'currentColor', 'important');
-            } else if (groupe && typeof Configuration !== 'undefined') {
-                const symbole = Configuration.PRESENTATION[groupe]?.[0];
-                if (symbole) {
-                    span.textContent = symbole;
-                    span.style.textAlign = 'center';
-                }
             }
             return span;
         }
         static actif(definition) {
-            return !definition.groupe || typeof Configuration === 'undefined' || Configuration.estActif(definition.groupe);
+            return (!definition.groupe || typeof Configuration === 'undefined' || Configuration.estActif(definition.groupe)) && (!definition.condition || definition.condition());
         }
         static visibles() {
             return [...this.elements.entries()].filter(([, d]) => this.actif(d)).sort((a, b) => a[1].libelle.localeCompare(b[1].libelle, 'fr'));
@@ -557,7 +551,7 @@
         }
         static installerAcces() {
             const s1 = location.hostname === 's1.fourmizzz.fr' && !!Commun.pseudo;
-            const ajouter = (id, libelle, groupe, href, action = null) => this.elements.set(id, {libelle, action, href, groupe, titre: ''});
+            const ajouter = (id, libelle, groupe, href, action = null, condition = null) => this.elements.set(id, {libelle, action, href, groupe, condition, titre: ''});
             ajouter('fz_boutonAnalyses', 'Analyses', 'analyse-rc-tdc', '#', () => {
                 if (!MenuAnalyses.panneau) {
                     for (const module of [MenuAnalyses, AnalyseRC, BilanTdC]) Routeur.initialiser(module);
@@ -571,18 +565,9 @@
                 } else Horloge.basculer();
             });
             if (s1) {
-                ajouter(ChaineTdcForum.ID_BOUTON, 'Chaîne TdC', 'chaine-tdc', '/alliance.php?forum_menu', () => ChaineTdcForum.ouvrir());
+                ajouter(ChaineTdcForum.ID_BOUTON, 'Chaîne TdC', 'chaine-tdc', '#', () => ChaineTdcForum.demarrer(), () => ChaineTdcForum.disponible);
                 ajouter('fz_boutonChasseurs', 'Chasseurs', 'chasseurs', '/alliance.php?Membres#chasseurs');
-                ajouter('fz_boutonPageArmee', 'Page Armée', 'page-armee', '/armee.php');
-                ajouter('fz_boutonPageAttaquer', 'Page Attaquer', 'page-attaquer', '/ennemie.php');
-                ajouter('fz_boutonPageMembres', 'Page Membres', 'page-membres', '/alliance.php?Membres');
             }
-            if (typeof AnalyseChasse !== 'undefined') ajouter('fz_boutonAnalyseChasse', 'Analyse de chasse', 'analyse-chasse', '/messagerie.php');
-            if (typeof ComparateurPonte !== 'undefined') ajouter('fz_boutonComparateurPonte', 'Comparateur Recherche / Ponte', 'comparateur-ponte', '/laboratoire.php');
-            ajouter('fz_boutonConvoiMax', 'Convoi Max', 'convoi-max', '/commerce.php');
-            if (s1 && !Commun.estToolzzz && typeof PageRessources !== 'undefined' && typeof LanceurChasse !== 'undefined') ajouter('fz_boutonLanceurChasse', 'Lanceur de chasse', 'lanceur-chasse', '/ressources.php');
-            const pseudo = Routeur.page === '/membre.php' ? new URLSearchParams(location.search).get('Pseudo') || Commun.pseudo : Commun.pseudo;
-            if (pseudo) ajouter('fz_boutonPagePseudo', 'Page Pseudo', 'page-pseudo', '/Membre.php?Pseudo=' + encodeURIComponent(pseudo));
             this.initialiser();
             this.rendre();
         }
@@ -609,15 +594,17 @@
                 ${menu} > li > a { box-sizing:border-box; min-width:0; max-width:100%; }
                 ${menu} > li.fz-menu-outils-parent { position:relative!important; overflow:visible!important; opacity:1!important; filter:none!important; }
                 #${this.ID_BOUTON}, #${this.ID_BOUTON} > span { opacity:1!important; filter:none!important; }
-                #${this.ID_BOUTON} { color:var(--fz-bandeau-texte,#D3D9B8)!important; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-                #${this.ID_BOUTON} > .fz-icone-outil { display:inline-block; width:24px; height:24px; min-width:18px; min-height:18px; }
-                #${this.ID_MENU} { display:none!important; position:absolute!important; top:100%!important; right:0!important; left:auto!important; margin:0!important; padding:3px!important; list-style:none!important; width:max-content!important; min-width:100%; max-width:min(310px,calc(100vw - 12px))!important; background:var(--fz-menu-fond,#454737)!important; border:1px solid var(--fz-menu-bordure,#77795f)!important; box-shadow:0 3px 8px #0005; z-index:1000001; box-sizing:border-box; text-align:left; height:auto!important; max-height:min(65vh,480px)!important; overflow-y:auto!important; }
-                .fz-menu-outils-parent[data-fz-ouvert="1"] > #${this.ID_MENU} { display:flex!important; flex-direction:column!important; visibility:visible!important; opacity:1!important; }
-                #${this.ID_MENU} > li { display:block!important; position:static!important; width:100%!important; height:auto!important; float:none!important; margin:0!important; padding:0!important; }
-                #${this.ID_MENU} > li > a { display:flex!important; position:static!important; align-items:center!important; gap:7px; color:var(--fz-menu-texte,#D3D9B8)!important; text-decoration:none; text-align:left!important; background:transparent!important; padding:6px 9px!important; width:100%!important; height:auto!important; min-height:30px; box-sizing:border-box; white-space:normal!important; line-height:1.25!important; cursor:pointer; }
+                #${this.ID_BOUTON} { display:flex!important; flex-wrap:wrap!important; align-items:center!important; align-content:center!important; justify-content:center!important; gap:1px 4px; color:var(--fz-bandeau-texte,#D3D9B8)!important; white-space:nowrap; padding-left:0!important; padding-right:0!important; height:auto!important; min-height:100%; overflow:visible!important; line-height:1.15; }
+                #${this.ID_BOUTON} > .fz-icone-outil { display:block!important; position:static!important; float:none!important; flex:0 0 24px; width:24px!important; height:24px!important; min-width:18px; min-height:18px; margin:0!important; }
+                @media (max-width: 800px) {
+                    #${this.ID_BOUTON} { flex-direction:column!important; flex-wrap:nowrap!important; gap:1px; min-height:38px; }
+                }
+                #${this.ID_MENU} { display:none!important; position:absolute!important; top:100%!important; right:0!important; left:auto!important; margin:0!important; padding:3px!important; list-style:none!important; width:max-content!important; min-width:100%; max-width:min(310px,calc(100vw - 12px))!important; background:var(--fz-menu-fond,#454737)!important; border:1px solid var(--fz-menu-bordure,#77795f)!important; box-shadow:0 3px 8px #0005; z-index:1000001; box-sizing:border-box; direction:ltr!important; text-align:left!important; height:auto!important; max-height:min(65vh,480px)!important; overflow-y:auto!important; }
+                .fz-menu-outils-parent[data-fz-ouvert="1"] > #${this.ID_MENU} { display:flex!important; flex-direction:column!important; align-items:stretch!important; justify-content:flex-start!important; visibility:visible!important; opacity:1!important; }
+                #${this.ID_MENU} > li { display:block!important; position:static!important; width:100%!important; height:auto!important; float:none!important; text-align:left!important; margin:0!important; padding:0!important; }
+                #${this.ID_MENU} > li > a { display:flex!important; position:static!important; float:none!important; flex-direction:row!important; direction:ltr!important; align-items:center!important; justify-content:flex-start!important; gap:7px; margin:0!important; color:var(--fz-menu-texte,#D3D9B8)!important; text-decoration:none; text-align:left!important; background:transparent!important; padding:6px 9px!important; width:100%!important; height:auto!important; min-height:30px; box-sizing:border-box; white-space:normal!important; line-height:1.25!important; cursor:pointer; }
                 #${this.ID_MENU} > li > a:hover, #${this.ID_MENU} > li > a:focus-visible { background:var(--fz-menu-survol,#60634b)!important; outline:none; }
-                #${this.ID_MENU} .fz-icone-outil { display:inline-block!important; position:static!important; flex:0 0 18px; width:18px!important; height:18px!important; min-width:18px!important; min-height:18px!important; }
-                #${this.ID_MENU} .fz-icone-outil:not([style]) { visibility:hidden; }
+                #${this.ID_MENU} .fz-icone-outil { display:inline-block!important; position:static!important; float:none!important; order:0!important; flex:0 0 18px!important; width:18px!important; height:18px!important; min-width:18px!important; min-height:18px!important; margin:0!important; padding:0!important; }
             `;
             document.head.append(style);
         }
@@ -722,7 +709,7 @@
                 lien.id = id;
                 lien.href = d.href;
                 if (d.titre) lien.title = d.titre;
-                lien.append(this.icone(id, d.groupe), document.createTextNode(d.libelle));
+                lien.append(this.icone(id), document.createTextNode(d.libelle));
                 lien.addEventListener('click', event => {
                     const def = this.elements.get(id);
                     if (!def || !this.actif(def)) {
@@ -752,40 +739,228 @@
     }
 
     class Horloge {
-        static ID = 'fz-clock'; static CLE_STOCKAGE = 'fz-horloge-active'; static FALLBACK_TOP = 95; static GAP_TOP = 2; static GAP_RIGHT = 22; static clock = null; static intervalle = null; static active = true;
+        static ID = 'fz-clock';
+        static ID_PARAMETRES = 'fz-horloge-params';
+        static CLE_TAILLE = 'fz_horloge_taille';
+        static CLE_DECALAGE = 'fz_horloge_offset_ms';
+        static CLE_MASQUEE = 'fz_horloge_masquee';
+        static CLE_ANCIENNE = 'fz-horloge-active';
+        static TAILLE_DEFAUT = 11;
+        static TAILLE_MIN = 10;
+        static TAILLE_MAX = 60;
+        static PAS_MS = 100;
+        static Z_HORLOGE = 999999;
+        static clock = null;
+        static intervalle = null;
+        static active = true;
+        static taille = this.TAILLE_DEFAUT;
+        static decalage = 0;
+        static lire(cle) {
+            try { return localStorage.getItem(cle); } catch (e) { return null; }
+        }
+        static enregistrer(cle, valeur) {
+            try { localStorage.setItem(cle, String(valeur)); } catch (e) {}
+        }
+        static normaliserTaille(valeur) {
+            const n = parseInt(valeur, 10);
+            return Number.isFinite(n) ? Math.min(this.TAILLE_MAX, Math.max(this.TAILLE_MIN, n)) : this.TAILLE_DEFAUT;
+        }
+        static normaliserDecalage(valeur) {
+            const n = parseInt(valeur, 10);
+            return Number.isSafeInteger(n) && Number.isFinite(new Date(Date.now() + n).getTime()) ? n : 0;
+        }
         static init() {
-            if (window.top !== window.self) return;
-            if (document.getElementById(this.ID)) return;
-            this.active = localStorage.getItem(this.CLE_STOCKAGE) !== '0';
-            this.clock = document.createElement('div');
-            this.clock.id = this.ID;
-            this.clock.style.cssText = ` position: fixed; top: ${this.FALLBACK_TOP}px; right: clamp(4px, 1vw, 12px); z-index: 999999; font-family: Arial, sans-serif; font-size: clamp(12px, 1.5vw, 14px); font-weight: bold; text-align: right; white-space: nowrap; pointer-events: none; padding: 2px 3px; background: #454737; color: #ffffff; border-radius: 5px; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25); `;
-            document.body.appendChild(this.clock);
+            if (window.top !== window.self || this.clock) return;
+            InterfaceGraphique.init();
+            this.taille = this.normaliserTaille(this.lire(this.CLE_TAILLE));
+            this.decalage = this.normaliserDecalage(this.lire(this.CLE_DECALAGE));
+            const masquee = this.lire(this.CLE_MASQUEE);
+            this.active = masquee === null ? this.lire(this.CLE_ANCIENNE) !== '0' : masquee !== '1';
+            this.creerHorloge();
+            this.creerParametres();
             this.appliquerEtat();
             window.addEventListener('resize', () => this.place());
-            window.addEventListener('scroll', () => this.place(), { passive: true });
+            window.addEventListener('scroll', () => this.place(), {passive: true});
             window.addEventListener('load', () => this.place());
-            setTimeout(() => this.place(), 1000);
+            if (typeof ResizeObserver !== 'undefined') {
+                this.observateur = new ResizeObserver(() => this.place());
+                for (const id of ['menu', 'centre']) {
+                    const el = document.getElementById(id);
+                    if (el) this.observateur.observe(el);
+                }
+            }
         }
-        static basculer() { this.active = !this.active; localStorage.setItem( this.CLE_STOCKAGE, this.active ? '1' : '0' ); this.appliquerEtat(); }
-        static appliquerEtat() { this.clock.style.display = this.active ? '' : 'none'; if (this.active) { this.update(); this.place(); if (this.intervalle === null) { this.intervalle = setInterval( () => this.update(), 250 ); } } else { clearInterval(this.intervalle); this.intervalle = null; } }
+        static creerHorloge() {
+            this.clock = document.createElement('div');
+            this.clock.id = this.ID;
+            this.clock.style.cssText = 'display:inline-flex;align-items:center;position:fixed;box-sizing:border-box;border:1px solid #A8945A;border-radius:8px;background:#E2D19A;color:#000;box-shadow:none;user-select:none;white-space:nowrap;z-index:' + this.Z_HORLOGE;
+            this.clock.innerHTML = `<span id="fz-horloge-heure" style="font-variant-numeric:tabular-nums"></span><button type="button" aria-label="Paramètres de l’horloge" title="Paramètres de l’horloge" aria-expanded="false" aria-controls="${this.ID_PARAMETRES}" style="display:inline-flex;align-items:center;justify-content:center;padding:0;border:1px solid #A8945A;border-radius:8px;background:rgba(255,255,255,.55);color:#000;cursor:pointer;flex:none"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" style="display:block;pointer-events:none"><path d="M10 2h4v2.35c.78.18 1.51.49 2.16.9l1.66-1.66 2.83 2.83-1.66 1.66c.41.65.72 1.38.9 2.16H22v4h-2.35c-.18.78-.49 1.51-.9 2.16l1.66 1.66-2.83 2.83-1.66-1.66c-.65.41-1.38.72-2.16.9V22h-4v-2.35c-.78-.18-1.51-.49-2.16-.9l-1.66 1.66-2.83-2.83 1.66-1.66a7.96 7.96 0 0 1-.9-2.16H2v-4h2.35c.18-.78.49-1.51.9-2.16L3.69 5.68l2.83-2.83 1.66 1.66c.65-.41 1.38-.72 2.16-.9V2z"/><circle cx="12" cy="12" r="3.3" fill="#dfc28a"/></svg></button>`;
+            this.heure = this.clock.querySelector('span');
+            this.engrenage = this.clock.querySelector('button');
+            this.engrenage.addEventListener('click', event => {
+                event.preventDefault();
+                event.stopPropagation();
+                this.basculerParametres();
+            });
+            document.body.append(this.clock);
+        }
+        static creerParametres() {
+            const pop = document.createElement('section');
+            pop.id = this.ID_PARAMETRES;
+            pop.className = 'fz-panneau';
+            pop.hidden = true;
+            pop.setAttribute('role', 'dialog');
+            pop.setAttribute('aria-label', 'Paramètres de l’horloge');
+            pop.style.cssText = 'position:fixed;left:auto;right:0;margin:0;width:230px;max-width:calc(100vw - 16px);min-width:0;max-height:calc(100vh - 16px);overflow:auto;padding:8px 10px;border-radius:8px;font:12px Arial,sans-serif;z-index:1000000;gap:6px;user-select:none;box-shadow:0 3px 8px #0005';
+            const ligne = 'display:flex;align-items:center;justify-content:space-between;gap:4px';
+            const bouton = 'padding:3px 7px;min-height:26px;font-size:11px';
+            const champ = 'box-sizing:border-box;padding:3px 5px;background:var(--fz-saisie);color:var(--fz-texte);border:1px solid var(--fz-bordure);border-radius:5px;font:12px Arial,sans-serif;text-align:right';
+            pop.innerHTML = `
+                <strong style="text-align:center">Horloge</strong>
+                <label style="${ligne}"><b>Décalage (ms) :</b><input type="number" step="50" data-horloge="decalage" style="${champ};width:74px"></label>
+                <div style="${ligne}"><button type="button" class="fz-bouton" data-horloge="moins" style="${bouton}">-${this.PAS_MS}</button><button type="button" class="fz-bouton" data-horloge="plus" style="${bouton}">+${this.PAS_MS}</button><button type="button" class="fz-bouton" data-horloge="zero" style="${bouton}">0 ms</button></div>
+                <div style="${ligne}"><label for="fz-horloge-taille"><b>Taille (px) :</b></label><div style="display:flex;align-items:center;gap:3px"><button type="button" class="fz-bouton" data-horloge="taille-moins" aria-label="Diminuer la taille" style="${bouton}">−</button><input id="fz-horloge-taille" data-horloge="taille" type="number" min="${this.TAILLE_MIN}" max="${this.TAILLE_MAX}" step="1" style="${champ};width:49px"><button type="button" class="fz-bouton" data-horloge="taille-plus" aria-label="Augmenter la taille" style="${bouton}">+</button></div></div>
+                <label style="display:flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" data-horloge="masquee" style="margin:0">Masquer l’horloge</label>
+                <small>Pour la réafficher : Outils → Horloge.</small>
+            `;
+            this.pop = pop;
+            const obtenir = id => pop.querySelector('[data-horloge="' + id + '"]');
+            this.champDecalage = obtenir('decalage');
+            this.champTaille = obtenir('taille');
+            this.champMasquee = obtenir('masquee');
+            this.champDecalage.addEventListener('change', () => this.reglerDecalage(this.champDecalage.value));
+            this.champTaille.addEventListener('change', () => this.reglerTaille(this.champTaille.value));
+            obtenir('moins').onclick = () => this.reglerDecalage(this.decalage - this.PAS_MS);
+            obtenir('plus').onclick = () => this.reglerDecalage(this.decalage + this.PAS_MS);
+            obtenir('zero').onclick = () => this.reglerDecalage(0);
+            obtenir('taille-moins').onclick = () => this.reglerTaille(this.taille - 1);
+            obtenir('taille-plus').onclick = () => this.reglerTaille(this.taille + 1);
+            this.champMasquee.addEventListener('change', () => {
+                if (this.champMasquee.checked && this.active) this.basculer();
+            });
+            document.body.append(pop);
+        }
+        static basculerParametres() {
+            if (!this.active) return;
+            if (!this.pop.hidden) {
+                this.fermerParametres();
+                return;
+            }
+            this.champDecalage.value = String(this.decalage);
+            this.champTaille.value = String(this.taille);
+            this.champMasquee.checked = !this.active;
+            this.pop.hidden = false;
+            this.engrenage.setAttribute('aria-expanded', 'true');
+            this.place();
+            InterfaceGraphique.enregistrerFenetre(this.pop, () => this.fermerParametres(), this.engrenage);
+        }
+        static fermerParametres() {
+            if (!this.pop || this.pop.hidden) return;
+            this.pop.hidden = true;
+            this.engrenage.setAttribute('aria-expanded', 'false');
+            InterfaceGraphique.oublierFenetre(this.pop);
+        }
+        static reglerDecalage(valeur) {
+            this.decalage = this.normaliserDecalage(valeur);
+            this.enregistrer(this.CLE_DECALAGE, this.decalage);
+            if (this.champDecalage) this.champDecalage.value = String(this.decalage);
+            this.update();
+        }
+        static reglerTaille(valeur) {
+            this.taille = this.normaliserTaille(valeur);
+            this.enregistrer(this.CLE_TAILLE, this.taille);
+            if (this.champTaille) this.champTaille.value = String(this.taille);
+            this.appliquerTaille();
+            this.place();
+        }
+        static appliquerTaille() {
+            if (!this.clock) return;
+            const t = this.taille;
+            const haut = Math.round(t * 32 / 18);
+            const gear = Math.max(16, Math.round(t * 22 / 18));
+            this.clock.style.height = haut + 'px';
+            this.clock.style.padding = '0 ' + Math.round(t * 10 / 18) + 'px';
+            this.clock.style.gap = Math.max(4, Math.round(t * 8 / 18)) + 'px';
+            this.clock.style.font = 'bold ' + t + 'px/' + (haut - 2) + 'px Verdana,Tahoma,sans-serif';
+            this.engrenage.style.width = this.engrenage.style.height = gear + 'px';
+            const svg = this.engrenage.querySelector('svg');
+            const d = String(Math.max(12, Math.round(gear * 16 / 22)));
+            svg.setAttribute('width', d);
+            svg.setAttribute('height', d);
+        }
+        static basculer() {
+            if (!this.clock) return;
+            this.active = !this.active;
+            this.enregistrer(this.CLE_MASQUEE, this.active ? 0 : 1);
+            this.appliquerEtat();
+        }
+        static appliquerEtat() {
+            this.clock.style.display = this.active ? 'inline-flex' : 'none';
+            this.clock.style.visibility = '';
+            if (this.active) {
+                this.appliquerTaille();
+                this.update();
+                this.place();
+                if (this.intervalle === null) this.intervalle = setInterval(() => {
+                    this.update();
+                    this.ajusterProfondeur();
+                }, 250);
+            } else {
+                this.fermerParametres();
+                if (this.intervalle !== null) clearInterval(this.intervalle);
+                this.intervalle = null;
+            }
+        }
+        static calculerAncrage() {
+            const menu = document.getElementById('menu') || document.querySelector('nav, header');
+            const centre = document.getElementById('centre');
+            const largeur = document.documentElement.clientWidth;
+            let top = 44, right = 10;
+            const rect = menu?.getBoundingClientRect();
+            if (rect?.width > 0 && rect.height > 0 && rect.bottom > 0) {
+                top = Math.round(rect.bottom + 4);
+                right = Math.max(8, Math.round(largeur - rect.right));
+            }
+            const rc = centre?.getBoundingClientRect();
+            if (rc?.width > 0 && rc.right > 0) right = Math.max(0, Math.round(largeur - rc.right));
+            right = Math.min(right, Math.max(0, largeur - this.clock.offsetWidth - 8));
+            top = Math.max(0, Math.min(top, window.innerHeight - this.clock.offsetHeight));
+            return {top, right};
+        }
         static place() {
             if (!this.clock || !this.active) return;
-            const banner = document.getElementById('menu');
-            const centre = document.getElementById('centre');
-            const droite = document.getElementById('droite');
-            const largeur = document.documentElement.clientWidth;
-            if (banner) { const r = banner.getBoundingClientRect(); this.clock.style.top = Math.max(0, r.bottom) + this.GAP_TOP + 'px'; } else { this.clock.style.top = this.FALLBACK_TOP + 'px'; }
-            if (droite && droite.getBoundingClientRect().width > 0) { const r = droite.getBoundingClientRect(); this.clock.style.right = Math.max(0, largeur - r.left) + this.GAP_RIGHT + 'px';
-            } else if (centre) { const r = centre.getBoundingClientRect(); this.clock.style.right = Math.max(0, largeur - r.right) + this.GAP_RIGHT + 'px';
-            } else { this.clock.style.right = this.GAP_RIGHT + 'px'; }
+            const {top, right} = this.calculerAncrage();
+            this.clock.style.top = top + 'px';
+            this.clock.style.right = right + 'px';
+            if (!this.pop.hidden) {
+                this.pop.style.right = Math.min(right, Math.max(8, document.documentElement.clientWidth - this.pop.offsetWidth - 8)) + 'px';
+                const dessous = top + this.clock.offsetHeight + 3;
+                this.pop.style.top = Math.max(8, dessous + this.pop.offsetHeight <= window.innerHeight - 8 ? dessous : Math.min(top - this.pop.offsetHeight - 3, window.innerHeight - this.pop.offsetHeight - 8)) + 'px';
+            }
+            this.ajusterProfondeur();
+        }
+        static ajusterProfondeur() {
+            if (!this.active || !this.clock) return;
+            const r = this.clock.getBoundingClientRect();
+            const chevauche = Array.from(document.querySelectorAll('ul[id^="menu"], div[id^="menu"], #fz-menu-outils')).some(menu => {
+                if (menu.id !== 'fz-menu-outils' && !/^menu[A-Z]/.test(menu.id)) return false;
+                const css = getComputedStyle(menu);
+                if (css.display === 'none' || css.visibility === 'hidden' || Number(css.opacity) === 0) return false;
+                const m = menu.getBoundingClientRect();
+                return m.width > 0 && m.height > 0 && m.left < r.right && m.right > r.left && m.top < r.bottom && m.bottom > r.top;
+            });
+            const visibilite = chevauche ? 'hidden' : '';
+            if (this.clock.style.visibility !== visibilite) this.clock.style.visibility = visibilite;
+            if (chevauche) this.fermerParametres();
         }
         static update() {
-            const d = new Date();
+            if (!this.heure) return;
+            const d = new Date(Date.now() + this.decalage);
             const heure = [d.getHours(), d.getMinutes(), d.getSeconds()].map(n => String(n).padStart(2, '0')).join(':');
-            if (this.clock.textContent !== heure) this.clock.textContent = heure;
+            if (this.heure.textContent !== heure) this.heure.textContent = heure;
         }
     }
+
     class MenuAnalyses {
         static panneau = null; static onglets = null; static contenu = null; static modules = new Map(); static actif = null; static dernierContexte = null;
         static init() {
@@ -9317,19 +9492,13 @@
             }) || null;
         }
 
-        static ouvrir() {
-            if (!this.actif || this.enCours) return;
+        static get disponible() {
+            if (!this.actif || !Commun.pseudo || location.hostname !== 's1.fourmizzz.fr' || location.pathname.toLowerCase() !== '/alliance.php') return false;
             const forum = document.getElementById('forum');
-            if (this.repondre(forum) && forum.querySelector('.messageForum')) {
-                this.demarrer();
-            } else if (location.pathname.toLowerCase() === '/alliance.php' && location.search === '?forum_menu' && typeof window.xajax_callGetTopic === 'function') {
-                window.xajax_callGetTopic(Number(ChaineTdc.ID_SUJET));
-            } else {
-                location.assign('/alliance.php?forum_menu');
-            }
+            return !!(this.repondre(forum) && forum.querySelector('.messageForum'));
         }
         static demarrer() {
-            if (!this.actif || this.enCours || (typeof ExportChasses !== 'undefined' && ExportChasses.exportEnCours) || !this.repondre(document.getElementById('forum'))) return;
+            if (!this.disponible || this.enCours || (typeof ExportChasses !== 'undefined' && ExportChasses.exportEnCours)) return;
             if (document.getElementById('message')) {
                 alert('Chaîne TdC : une réponse est déjà ouverte.');
                 return;
@@ -9467,6 +9636,7 @@
             this.rendre();
         }
         static rendre() {
+            Boutons.rendre();
             this.ajouterBoutonPremierPost();
         }
         static ajouterBoutonPremierPost() {
