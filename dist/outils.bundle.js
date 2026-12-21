@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Fourmizzz - Outils unifiés
 // @namespace    fourmizzz-outils-reunis
-// @version      2.2.8
+// @version      2.2.9
 // @author       darkfourmis & laiglenoir
 // ==/UserScript==
 
@@ -40,15 +40,13 @@
         }
         static indexer(donnees) {
             const indexPseudo = new Map();
-            const indexId = new Map();
             const indexNorm = new Map();
             for (const j of donnees.joueurs) {
                 indexPseudo.set(this.normaliser(j.pseudo), j);
-                indexId.set(j.id, j);
                 const cle = Commun.norm(j.pseudo);
                 indexNorm.set(cle, indexNorm.has(cle) ? null : j);
             }
-            this.caches.set(donnees.serveur, {donnees: Object.freeze(donnees), indexPseudo, indexId, indexNorm});
+            this.caches.set(donnees.serveur, {donnees: Object.freeze(donnees), indexPseudo, indexNorm});
             return donnees;
         }
         static estValide(donnees) {
@@ -69,18 +67,22 @@
                 return null;
             }
         }
-        static async actualiser(serveur = this.SERVEUR) {
+        static async actualiser(serveur = this.SERVEUR, force = false) {
             if (serveur !== this.SERVEUR) {
                 const donnees = this.charger(serveur, true);
                 if (this.estValide(donnees)) return donnees;
                 throw new Error('Référentiel ' + serveur.toUpperCase() + ' absent ou expiré. Exportez-le sur ce serveur puis importez-le dans la boîte à outils.');
             }
-            if (this.requete) return this.requete;
+            if (this.requete) {
+                if (!force) return this.requete;
+                await this.requete.catch(() => null);
+                return this.actualiser(serveur, true);
+            }
             const donnees = this.charger();
-            if (this.estValide(donnees)) return donnees;
+            if (!force && this.estValide(donnees)) return donnees;
             const operation = async () => {
                 const cache = this.charger(serveur, true);
-                if (this.estValide(cache)) return cache;
+                if (!force && this.estValide(cache)) return cache;
                 return this.telecharger();
             };
             this.requete = Promise.resolve().then(() => {
@@ -149,9 +151,6 @@
             const joueur = this.parPseudo(pseudo, serveur);
             return joueur ? {id: joueur.id, x: joueur.x, y: joueur.y} : null;
         }
-        static parId(id, serveur = this.SERVEUR) {
-            return this.estValide(this.charger(serveur)) ? this.caches.get(serveur).indexId.get(Number(id)) ?? null : null;
-        }
         static liste(serveur = this.SERVEUR) {
             const donnees = this.charger(serveur);
             return this.estValide(donnees) ? donnees.joueurs : [];
@@ -163,10 +162,6 @@
             const a = this.parPseudo(pseudo1, serveur);
             const b = this.parPseudo(pseudo2, serveur);
             return a && b ? Math.hypot(b.x - a.x, b.y - a.y) : null;
-        }
-        static urlConvoi(pseudo) {
-            const joueur = this.parPseudo(pseudo);
-            return joueur ? '/commerce.php?ID=' + joueur.id : null;
         }
         static exporter(serveur = this.SERVEUR) {
             const donnees = this.charger(serveur);
@@ -280,6 +275,12 @@
             return /^\d+$/.test(s) && Number.isSafeInteger(Number(s)) ? Number(s) : null;
         }
         static nombre(texte) { return parseInt(String(texte ?? '').replace(/\D/g, ''), 10) || 0; }
+        static terrain(texte) {
+            const s = String(texte ?? '').replace(/[\u00a0\u202f]/g, ' ').trim().replace(/\s*cm(?:²|2)?$/i, '').trim();
+            const m = s.match(/^(\d+(?:[.,]\d+)?)\s*([kmgt])$/i);
+            const n = m ? Math.round(Number(m[1].replace(',', '.')) * ({k: 1e3, m: 1e6, g: 1e9, t: 1e12})[m[2].toLowerCase()]) : /^(?:\d+|\d{1,3}(?:[ .]\d{3})+)$/.test(s) ? Number(s.replace(/[ .]/g, '')) : NaN;
+            return Number.isSafeInteger(n) && n >= 0 ? n : null;
+        }
         static sommeStat(unites, coefficients) { return unites.reduce((total, effectif, index) => total + effectif * coefficients[index], 0); }
         static appliquerNiveau(base, niveau) { return Number.isFinite(niveau) ? base + Math.round(base * niveau / 10) : base; }
         static appliquerProtection(base, bouclier, lieu = 0, niveauLieu = null) { let vie = this.appliquerNiveau(base, bouclier); if (Number.isFinite(niveauLieu)) { if (lieu === 1) vie += Math.round(base * ((niveauLieu + 2) / 20)); else if (lieu === 2) vie += Math.round(base * (((niveauLieu + 2) * 3) / 20)); } return vie; }
@@ -512,40 +513,241 @@
     }
 
     class Boutons {
-        static elements = new Map(); static observateur = null;
+        static ID_BOUTON = 'fz_boutonOutils';
+        static ID_MENU = 'fz-menu-outils';
+        static elements = new Map();
+        static observateur = null;
         static icones = {
-            fz_boutonBilanTdC: ` <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chart-no-axes-combined preview-icon"><path d="M12 16v5"/><path d="M16 14.639V21"/><path d="M20 10.656V21"/><path d="m22 3-8.646 8.646a.5.5 0 0 1-.708 0L9.354 8.354a.5.5 0 0 0-.707 0L2 15"/><path d="M4 18.463V21"/><path d="M8 14.656V21"/></svg> `,
+            fz_boutonAnalyses: ` <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chart-no-axes-combined preview-icon"><path d="M12 16v5"/><path d="M16 14.639V21"/><path d="M20 10.656V21"/><path d="m22 3-8.646 8.646a.5.5 0 0 1-.708 0L9.354 8.354a.5.5 0 0 0-.707 0L2 15"/><path d="M4 18.463V21"/><path d="M8 14.656V21"/></svg> `,
             fz_boutonChasseurs: ` <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-target preview-icon"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg> `,
             fz_boutonChaineTdc: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>`,
             fz_boutonHorloge: ` <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-clock preview-icon"> <circle cx="12" cy="12" r="10"/> <path d="M12 6v6l4 2"/></svg> `,
+            fz_boutonOutils: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path d="M22 20v-6a4 4 0 0 1 4-4h12a4 4 0 0 1 4 4v6" fill="none" stroke="white" stroke-width="5"/><rect x="6" y="20" width="52" height="34" rx="6" fill="white"/><path d="M6 34h52M27 29v10h10V29" stroke="#39462d" stroke-width="4" fill="none"/></svg>',
+            fz_boutonConfiguration: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2h2l.6 3a8 8 0 0 1 2 .9l2.7-1.6 1.4 1.4-1.6 2.7a8 8 0 0 1 .9 2l3 .6v2l-3 .6a8 8 0 0 1-.9 2l1.6 2.7-1.4 1.4-2.7-1.6a8 8 0 0 1-2 .9l-.6 3h-2l-.6-3a8 8 0 0 1-2-.9l-2.7 1.6-1.4-1.4 1.6-2.7a8 8 0 0 1-.9-2L2 13v-2l3-.6a8 8 0 0 1 .9-2L4.3 5.7l1.4-1.4 2.7 1.6a8 8 0 0 1 2-.9L11 2Z"/><circle cx="12" cy="12" r="3"/></svg>',
         };
-        static icone(id, modele) {
-            const dessin = this.icones[id]; const span = document.createElement('span'); if (!dessin) return span;
-            const svg = dessin.trim().startsWith('<svg') ? dessin.trim() : '<svg xmlns="http://www.w3.org/2000/svg" ' + 'viewBox="0 0 24 24" fill="black" ' + 'stroke="black" stroke-width="2" ' + 'stroke-linecap="round" stroke-linejoin="round">' + dessin + '</svg>';
-            const url = 'data:image/svg+xml;utf8,' + encodeURIComponent(svg);
-            span.style.cssText = 'background:#fff!important;' + '-webkit-mask:url("' + url + '") center/contain no-repeat;' + 'mask:url("' + url + '") center/contain no-repeat;' + 'min-width:18px;min-height:18px;';
-            span.style.setProperty( 'background', getComputedStyle(modele).color, 'important' );
+        static icone(id, groupe = null) {
+            const span = document.createElement('span');
+            span.className = 'fz-icone-outil';
+            span.setAttribute('aria-hidden', 'true');
+            const dessin = this.icones[id];
+            if (dessin) {
+                const url = 'data:image/svg+xml;utf8,' + encodeURIComponent(dessin.trim());
+                span.style.setProperty('-webkit-mask', 'url("' + url + '") center/contain no-repeat');
+                span.style.setProperty('mask', 'url("' + url + '") center/contain no-repeat');
+                span.style.setProperty('background', 'currentColor', 'important');
+            } else if (groupe && typeof Configuration !== 'undefined') {
+                const symbole = Configuration.PRESENTATION[groupe]?.[0];
+                if (symbole) {
+                    span.textContent = symbole;
+                    span.style.textAlign = 'center';
+                }
+            }
             return span;
         }
-        static ajouter(id, libelle, action = null, href = '#', menu = 'menuAlliance') { this.elements.set(id, { libelle, action, href, menu }); this.initialiser(); this.rendre(); }
+        static actif(definition) {
+            return !definition.groupe || typeof Configuration === 'undefined' || Configuration.estActif(definition.groupe);
+        }
+        static visibles() {
+            return [...this.elements.entries()].filter(([, d]) => this.actif(d)).sort((a, b) => a[1].libelle.localeCompare(b[1].libelle, 'fr'));
+        }
+        static ajouter(id, libelle, action = null, href = '#', groupe = null, titre = '') {
+            this.elements.set(id, {libelle, action, href, groupe, titre});
+            this.initialiser();
+            this.rendre();
+        }
+        static installerAcces() {
+            const s1 = location.hostname === 's1.fourmizzz.fr' && !!Commun.pseudo;
+            const ajouter = (id, libelle, groupe, href, action = null) => this.elements.set(id, {libelle, action, href, groupe, titre: ''});
+            ajouter('fz_boutonAnalyses', 'Analyses', 'analyse-rc-tdc', '#', () => {
+                if (!MenuAnalyses.panneau) {
+                    for (const module of [MenuAnalyses, AnalyseRC, BilanTdC]) Routeur.initialiser(module);
+                }
+                if (MenuAnalyses.panneau) MenuAnalyses.ouvrir();
+            });
+            ajouter('fz_boutonHorloge', 'Horloge', 'horloge', '#', () => {
+                if (!Horloge.clock) {
+                    Horloge.init();
+                    if (Horloge.clock && !Horloge.active) Horloge.basculer();
+                } else Horloge.basculer();
+            });
+            if (s1) {
+                ajouter(ChaineTdcForum.ID_BOUTON, 'Chaîne TdC', 'chaine-tdc', '/alliance.php?forum_menu', () => ChaineTdcForum.ouvrir());
+                ajouter('fz_boutonChasseurs', 'Chasseurs', 'chasseurs', '/alliance.php?Membres#chasseurs');
+                ajouter('fz_boutonPageArmee', 'Page Armée', 'page-armee', '/armee.php');
+                ajouter('fz_boutonPageAttaquer', 'Page Attaquer', 'page-attaquer', '/ennemie.php');
+                ajouter('fz_boutonPageMembres', 'Page Membres', 'page-membres', '/alliance.php?Membres');
+            }
+            if (typeof AnalyseChasse !== 'undefined') ajouter('fz_boutonAnalyseChasse', 'Analyse de chasse', 'analyse-chasse', '/messagerie.php');
+            if (typeof ComparateurPonte !== 'undefined') ajouter('fz_boutonComparateurPonte', 'Comparateur Recherche / Ponte', 'comparateur-ponte', '/laboratoire.php');
+            ajouter('fz_boutonConvoiMax', 'Convoi Max', 'convoi-max', '/commerce.php');
+            if (s1 && !Commun.estToolzzz && typeof PageRessources !== 'undefined' && typeof LanceurChasse !== 'undefined') ajouter('fz_boutonLanceurChasse', 'Lanceur de chasse', 'lanceur-chasse', '/ressources.php');
+            const pseudo = Routeur.page === '/membre.php' ? new URLSearchParams(location.search).get('Pseudo') || Commun.pseudo : Commun.pseudo;
+            if (pseudo) ajouter('fz_boutonPagePseudo', 'Page Pseudo', 'page-pseudo', '/Membre.php?Pseudo=' + encodeURIComponent(pseudo));
+            this.initialiser();
+            this.rendre();
+        }
         static initialiser() {
             if (this.observateur) return;
+            this.styliser();
             this.observateur = new MutationObserver(mutations => {
-                const selecteur = [...new Set(
-                    [...this.elements.values()].map(d => '#' + d.menu)
-                )].join(', ');
-                if (selecteur && Commun.mutationConcerne(mutations, selecteur)) {
-                    if (!this.complet()) this.rendre();
+                if (Commun.mutationConcerne(mutations, '#menu_horizontal, #' + this.ID_BOUTON + ', #' + this.ID_MENU)) this.rendre();
+            });
+            this.observateur.observe(document.body, {childList: true, subtree: true});
+            document.addEventListener('pointerdown', e => {
+                const lien = document.getElementById(this.ID_BOUTON);
+                if (lien && !lien.parentElement.contains(e.target)) this.fermer();
+            });
+        }
+        static styliser() {
+            if (document.getElementById('fz-style-bandeau-outils')) return;
+            const style = document.createElement('style');
+            style.id = 'fz-style-bandeau-outils';
+            const menu = '#menu_horizontal:has(> li > #' + this.ID_BOUTON + ')';
+            style.textContent = `
+                ${menu} { display:flex!important; flex-direction:row!important; flex-wrap:nowrap!important; align-items:stretch!important; overflow:visible!important; }
+                ${menu} > li { flex:1 1 0px!important; min-width:0!important; max-width:none!important; box-sizing:border-box!important; }
+                ${menu} > li > a { box-sizing:border-box; min-width:0; max-width:100%; }
+                ${menu} > li.fz-menu-outils-parent { position:relative!important; overflow:visible!important; opacity:1!important; filter:none!important; }
+                #${this.ID_BOUTON}, #${this.ID_BOUTON} > span { opacity:1!important; filter:none!important; }
+                #${this.ID_BOUTON} { color:var(--fz-bandeau-texte,#D3D9B8)!important; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+                #${this.ID_BOUTON} > .fz-icone-outil { display:inline-block; width:24px; height:24px; min-width:18px; min-height:18px; }
+                #${this.ID_MENU} { display:none!important; position:absolute!important; top:100%!important; right:0!important; left:auto!important; margin:0!important; padding:3px!important; list-style:none!important; width:max-content!important; min-width:100%; max-width:min(310px,calc(100vw - 12px))!important; background:var(--fz-menu-fond,#454737)!important; border:1px solid var(--fz-menu-bordure,#77795f)!important; box-shadow:0 3px 8px #0005; z-index:1000001; box-sizing:border-box; text-align:left; height:auto!important; max-height:min(65vh,480px)!important; overflow-y:auto!important; }
+                .fz-menu-outils-parent[data-fz-ouvert="1"] > #${this.ID_MENU} { display:flex!important; flex-direction:column!important; visibility:visible!important; opacity:1!important; }
+                #${this.ID_MENU} > li { display:block!important; position:static!important; width:100%!important; height:auto!important; float:none!important; margin:0!important; padding:0!important; }
+                #${this.ID_MENU} > li > a { display:flex!important; position:static!important; align-items:center!important; gap:7px; color:var(--fz-menu-texte,#D3D9B8)!important; text-decoration:none; text-align:left!important; background:transparent!important; padding:6px 9px!important; width:100%!important; height:auto!important; min-height:30px; box-sizing:border-box; white-space:normal!important; line-height:1.25!important; cursor:pointer; }
+                #${this.ID_MENU} > li > a:hover, #${this.ID_MENU} > li > a:focus-visible { background:var(--fz-menu-survol,#60634b)!important; outline:none; }
+                #${this.ID_MENU} .fz-icone-outil { display:inline-block!important; position:static!important; flex:0 0 18px; width:18px!important; height:18px!important; min-width:18px!important; min-height:18px!important; }
+                #${this.ID_MENU} .fz-icone-outil:not([style]) { visibility:hidden; }
+            `;
+            document.head.append(style);
+        }
+        static couleur(style, propriete, defaut) {
+            const valeur = style?.[propriete];
+            return valeur && valeur !== 'transparent' && valeur !== 'rgba(0, 0, 0, 0)' ? valeur : defaut;
+        }
+        static theme(li, modele, menu) {
+            const sousMenu = menu.querySelector('#menuAlliance, #menuFourmiliere') || [...menu.querySelectorAll('li > ul')].find(el => el.id !== this.ID_MENU);
+            const lien = sousMenu?.querySelector('li > a');
+            const haut = getComputedStyle(modele);
+            const liste = sousMenu ? getComputedStyle(sousMenu) : null;
+            const item = lien ? getComputedStyle(lien) : null;
+            const texte = this.couleur(item, 'color', this.couleur(haut, 'color', '#D3D9B8'));
+            const fond = this.couleur(liste, 'backgroundColor', this.couleur(item, 'backgroundColor', '#454737'));
+            const bordure = this.couleur(liste, 'borderColor', '#77795f');
+            if (li.style.getPropertyValue('--fz-bandeau-texte') !== this.couleur(haut, 'color', '#D3D9B8')) li.style.setProperty('--fz-bandeau-texte', this.couleur(haut, 'color', '#D3D9B8'));
+            if (li.style.getPropertyValue('--fz-menu-fond') !== fond) li.style.setProperty('--fz-menu-fond', fond);
+            if (li.style.getPropertyValue('--fz-menu-texte') !== texte) li.style.setProperty('--fz-menu-texte', texte);
+            if (li.style.getPropertyValue('--fz-menu-bordure') !== bordure) li.style.setProperty('--fz-menu-bordure', bordure);
+        }
+        static creer() {
+            const li = document.createElement('li');
+            li.className = 'fz-menu-outils-parent';
+            const lien = document.createElement('a');
+            lien.id = this.ID_BOUTON;
+            lien.href = '#';
+            lien.title = 'Outils';
+            lien.setAttribute('aria-controls', this.ID_MENU);
+            lien.setAttribute('aria-expanded', 'false');
+            lien.append(this.icone(this.ID_BOUTON), document.createTextNode('Outils'));
+            const sousMenu = document.createElement('ul');
+            sousMenu.id = this.ID_MENU;
+            sousMenu.setAttribute('aria-label', 'Outils');
+            li.append(lien, sousMenu);
+            li.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') this.ouvrir(); });
+            li.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') this.fermer(); });
+            li.addEventListener('focusout', e => { if (!li.contains(e.relatedTarget) && !li.matches(':hover')) this.fermer(); });
+            lien.addEventListener('click', e => {
+                e.preventDefault();
+                e.stopPropagation();
+                if (li.dataset.fzOuvert === '1' && e.pointerType !== 'mouse') this.fermer();
+                else this.ouvrir();
+            });
+            li.addEventListener('keydown', e => {
+                if (e.key === 'Escape') {
+                    e.preventDefault();
+                    this.fermer();
+                    lien.focus();
+                } else if (e.target === lien && (e.key === 'ArrowDown' || e.key === ' ')) {
+                    e.preventDefault();
+                    this.ouvrir();
+                    sousMenu.querySelector('a')?.focus();
                 }
             });
-            this.observateur.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['onclick'] });
+            return li;
         }
-        static complet() { return [...this.elements.entries()].every(([id, definition]) => { const menu = document.getElementById(definition.menu); const lien = document.getElementById(id); return menu && lien && lien.parentElement?.parentElement === menu; }); }
+        static ouvrir() {
+            this.rendre();
+            const lien = document.getElementById(this.ID_BOUTON);
+            if (!lien) return;
+            lien.parentElement.dataset.fzOuvert = '1';
+            lien.setAttribute('aria-expanded', 'true');
+        }
+        static fermer() {
+            const lien = document.getElementById(this.ID_BOUTON);
+            if (!lien) return;
+            delete lien.parentElement.dataset.fzOuvert;
+            lien.setAttribute('aria-expanded', 'false');
+        }
         static rendre() {
-            document.getElementById('fz_BoutonEntree')?.remove();
-            document.getElementById('fz_BoutonListe')?.remove();
-            document.getElementById('fz-style-menu-outils')?.remove();
-            for (const [id, definition] of this.elements) { const menu = document.getElementById(definition.menu); if (!menu) continue; const modele = definition.menu === 'menuAlliance' ? menu.querySelector( 'a.boutonMembres, a[href="alliance.php?Membres"]' ) : menu.querySelector('li > a'); if (!modele) continue; let lien = document.getElementById(id); if (!lien) { const li = document.createElement('li'); lien = document.createElement('a'); lien.id = id; lien.href = definition.href; lien.className = definition.menu === 'menuAlliance' ? 'boutonMembres' : modele.className; lien.appendChild(this.icone(id, modele)); lien.appendChild( document.createTextNode(definition.libelle) ); li.appendChild(lien); menu.appendChild(li); } if (!lien.dataset.fzActionInstallee) { lien.dataset.fzActionInstallee = '1'; lien.addEventListener('click', (event) => { const action = this.elements.get(id)?.action; if (action) { event.preventDefault(); action(); } }); } }
+            const menu = document.getElementById('menu_horizontal');
+            if (!menu) return;
+            const modele = menu.querySelector('#boutonAide') || [...menu.children].map(li => li.querySelector(':scope > a')).find(a => a && a.id !== this.ID_BOUTON);
+            if (!modele) return;
+            const visibles = this.visibles();
+            let li = [...menu.children].find(el => el.classList.contains('fz-menu-outils-parent'));
+            for (const lien of document.querySelectorAll('#' + this.ID_BOUTON)) {
+                if (li && lien.parentElement === li) continue;
+                if (lien.parentElement?.tagName === 'LI' && lien.parentElement.children.length === 1) lien.parentElement.remove();
+                else lien.remove();
+            }
+            if (!visibles.length) {
+                li?.remove();
+                return;
+            }
+            if (!li || !li.querySelector('#' + this.ID_BOUTON) || !li.querySelector('#' + this.ID_MENU)) {
+                li?.remove();
+                li = this.creer();
+            }
+            const aide = modele.closest('li');
+            if (aide?.parentElement === menu && modele.id === 'boutonAide') {
+                if (aide.nextElementSibling !== li) menu.insertBefore(li, aide.nextElementSibling);
+            } else if (li.parentElement !== menu) menu.append(li);
+            this.theme(li, modele, menu);
+            const liste = li.querySelector('#' + this.ID_MENU);
+            const signature = JSON.stringify(visibles.map(([id, d]) => [id, d.libelle, d.href, d.titre]));
+            if (liste.dataset.fzSignature === signature && liste.children.length === visibles.length && visibles.every(([id], i) => liste.children[i]?.querySelector('a')?.id === id)) return;
+            const lignes = visibles.map(([id, d]) => {
+                const ligne = document.createElement('li');
+                const lien = document.createElement('a');
+                lien.id = id;
+                lien.href = d.href;
+                if (d.titre) lien.title = d.titre;
+                lien.append(this.icone(id, d.groupe), document.createTextNode(d.libelle));
+                lien.addEventListener('click', event => {
+                    const def = this.elements.get(id);
+                    if (!def || !this.actif(def)) {
+                        event.preventDefault();
+                        return;
+                    }
+                    this.fermer();
+                    if (def.action) {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        def.action(event);
+                    }
+                });
+                ligne.append(lien);
+                return ligne;
+            });
+            for (const [id] of visibles) {
+                for (const ancien of document.querySelectorAll('#' + id)) {
+                    if (liste.contains(ancien)) continue;
+                    if (ancien.parentElement?.tagName === 'LI' && ancien.parentElement.children.length === 1) ancien.parentElement.remove();
+                    else ancien.remove();
+                }
+            }
+            liste.replaceChildren(...lignes);
+            liste.dataset.fzSignature = signature;
         }
     }
 
@@ -559,7 +761,6 @@
             this.clock.id = this.ID;
             this.clock.style.cssText = ` position: fixed; top: ${this.FALLBACK_TOP}px; right: clamp(4px, 1vw, 12px); z-index: 999999; font-family: Arial, sans-serif; font-size: clamp(12px, 1.5vw, 14px); font-weight: bold; text-align: right; white-space: nowrap; pointer-events: none; padding: 2px 3px; background: #454737; color: #ffffff; border-radius: 5px; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25); `;
             document.body.appendChild(this.clock);
-            Boutons.ajouter( 'fz_boutonHorloge', 'Horloge', () => this.basculer(), '#', 'menuFourmiliere' );
             this.appliquerEtat();
             window.addEventListener('resize', () => this.place());
             window.addEventListener('scroll', () => this.place(), { passive: true });
@@ -621,11 +822,9 @@
             this.onglets = this.panneau.querySelector( '#fz-analyses-onglets' );
             this.contenu = this.panneau.querySelector( '#fz-analyses-contenu' );
             this.panneau.querySelector( '#fz-analyses-fermer' ).onclick = () => this.fermer();
-            Boutons.icones.fz_boutonAnalyses = Boutons.icones.fz_boutonBilanTdC;
-            Boutons.ajouter( 'fz_boutonAnalyses', 'Analyses', () => this.ouvrir() );
         }
         static enregistrer(id, libelle, ouvrir, reinitialiser = null) { this.modules.set(id, {libelle, ouvrir, reinitialiser}); const bouton = document.createElement('button'); bouton.type = 'button'; bouton.className = 'fz-bouton'; bouton.dataset.module = id; bouton.textContent = libelle; bouton.onclick = () => this.selectionner(id); this.onglets.append(bouton); }
-        static ouvrir() { const contexte = SourceDonnees.contexte(); if (this.dernierContexte !== contexte) { for (const module of this.modules.values()) module.reinitialiser?.(); this.dernierContexte = contexte; } this.panneau.hidden = false; InterfaceGraphique.enregistrerFenetre(this.panneau, () => this.fermer(), document.getElementById('fz_boutonAnalyses')); const id = this.actif || (this.estForum && this.modules.has('tdc') ? 'tdc' : 'rc'); this.selectionner(id); }
+        static ouvrir() { const contexte = SourceDonnees.contexte(); if (this.dernierContexte !== contexte) { for (const module of this.modules.values()) module.reinitialiser?.(); this.dernierContexte = contexte; } this.panneau.hidden = false; InterfaceGraphique.enregistrerFenetre(this.panneau, () => this.fermer(), document.getElementById(Boutons.ID_BOUTON)); const id = this.actif || (SourceDonnees.estForum && this.modules.has('tdc') ? 'tdc' : 'rc'); this.selectionner(id); }
         static fermer() { this.panneau.hidden = true; InterfaceGraphique.oublierFenetre(this.panneau); }
         static selectionner(id) { const module = this.modules.get(id); if (!module) return; this.actif = id; this.panneau.dataset.fzModule = id; for (const element of this.contenu.children) { element.hidden = true; } for (const bouton of this.onglets.children) { const actif = bouton.dataset.module === id; bouton.classList.toggle('actif', actif); bouton.setAttribute('aria-pressed', actif); } module.ouvrir(); }
     }
@@ -3527,7 +3726,6 @@
         }
     }
     class ProfilerRC {
-        static nomsRC = {attaque: 'Arrivées offensives', volAtt: 'Vols de TdC effectués', cumul: 'Actions offensives cumulées'};
         static nomsBase = {variations: 'Versions avec variation', tdc_gain: 'Gains de TdC', tdc_perte: 'Pertes de TdC', trophees: 'Variations de trophées', batiments: 'Variations de bâtiments', technologies: 'Variations de technologies'};
         static contextes = {normal: 'Temps normal', guerre: 'Guerre', indetermine: 'Indéterminé'};
         static matrice() { return Array.from({length: 7}, () => Array(24).fill(0)); }
@@ -4867,20 +5065,6 @@
             }
             return {conservees, ecarteesConditionnelles, rechercheComplete: classementVA.chronologie?.complet === true, modeleConditionnel: true, preuveNiveau: false};
         }
-        static texteBilan(c, type) {
-            if (c.statut !== 'conditionnel') return 'Vérification non évaluable';
-            if (type === 'VA') {
-                const s = c.scenarios.filter(x => x.numero !== null && x.propre && x.conclusion !== 'sans_evolution');
-                if (!s.length) return '';
-                const n = s.filter(x => x.conclusion === 'budget_suffisant').length;
-                const d = s.filter(x => x.conclusion === 'deficit_borne_conditionnelle' || x.conclusion === 'deficit_couverture_certifiee').length;
-                return `VA : ${n}/${s.length} trajectoire(s) avec budget propre suffisant${d ? ` · ${d} déficit(s) sous contraintes` : ''}`;
-            }
-            const t = c.parType?.[type];
-            if (!t) return '';
-            if (t.propre.statut === 'non_evaluable') return `${type} : budget propre non évaluable`;
-            return `${type} seul : ${t.propre.attribues}/${t.propre.requis} point(s) attribuable(s) · ${this.texteStatut(t.conclusion)}`;
-        }
         static contraintes(hypotheses, base, classementVA) {
             const champs = {A: ['technology_score_diff'], B: ['technology_score_diff'], VA: ['technology_score_diff'], EC: ['building_score_diff'], EP: ['building_score_diff'], VC: ['technology_score_diff'], D: ['building_score_diff'], L: ['building_score_diff'], TDP: ['technology_score_diff', 'building_score_diff']};
             const parCle = new Map(base.resultats.map(r => [r.cle, r]));
@@ -4994,13 +5178,6 @@
                 attribues += n;
             }
             return {statut: attribues === requis ? 'budget_suffisant' : 'budget_insuffisant', requis, attribues, manque: requis - attribues, allocation: arcs.map(({h, entree, liens}) => ({cle: h.cle, requis: entree.initiale, attribues: entree.initiale - entree.capacite, points: liens.filter(({arc}) => arc.initiale > arc.capacite).map(({r, arc}) => ({id: ressources[r].id, champ: ressources[r].champ, points: arc.initiale - arc.capacite}))}))};
-        }
-        static texteContraintes(c) {
-            if (c.statut !== 'conditionnel') return 'Budget de score non évaluable';
-            const calcules = c.scenarios.filter(s => s.statut !== 'non_evaluable');
-            if (!calcules.length) return 'Budget de score non évaluable';
-            const compatibles = calcules.filter(s => s.statut === 'budget_suffisant');
-            return `Budget conditionnel : ${compatibles.length}/${calcules.length} scénario(s) avec budget suffisant${calcules.length < c.scenarios.length ? ' · calcul partiel' : ''}`;
         }
         static collecter(historique, rapports, va, tdp, ec) {
             const resultat = new Map();
@@ -5308,6 +5485,18 @@
     }
 
     class SyntheseHistorique {
+        static afficherNiveauxSynthese(destination, niveaux) {
+            const ligne = destination.querySelector('#rc-synthese-niveaux');
+            if (!ligne) return;
+            for (const [type, valeur] of Object.entries(niveaux)) {
+                const champ = ligne.querySelector('#rc-synthese-' + type);
+                if (!champ) continue;
+                const texte = valeur?.trim() || '';
+                champ.textContent = /^(?:TDP|VA|EC)\?$/.test(texte) ? '' : texte;
+                if (!champ.textContent) champ.removeAttribute('title');
+            }
+            ligne.hidden = !ligne.textContent.trim();
+        }
         static observationsEC(rc, rapports, rapprochements) {
             const datesValides = rc.filter(e =>
                 !e.dateEstimee &&
@@ -5675,6 +5864,7 @@
                 estimation,
                 projection: []
             };
+            this.afficherNiveauxSynthese(destination, {ec: bilanEC.resume});
             this.syntheseTroupes(destination, historique, rc, observations, bilanEC, relevesEC, combatsBase);
             return bilanEC;
         }
@@ -5875,10 +6065,7 @@
                 admin?.resultats({historique, rapprochements, vaSocle, tdpSocle, classementVA, classementTDP, chronologieSource, erreursExtraction});
                 statut.remove();
                 contenu.replaceChildren();
-                const syntheseVA = destination.querySelector('#rc-synthese-va');
-                const syntheseTDP = destination.querySelector('#rc-synthese-tdp');
-                if (syntheseVA) syntheseVA.textContent = classementVA.resume;
-                if (syntheseTDP) syntheseTDP.textContent = classementTDP.resume;
+                this.afficherNiveauxSynthese(destination, {va: classementVA.resume, tdp: classementTDP.resume});
                 let bilanEC = this.syntheseHistorique( destination, historique, rapports, rapprochements );
                 const parEvenement = new Map(historique.evenements.map(e => [e.id, e]));
                 if (destination.querySelector('.rc-synthese-cible')) {
@@ -6059,8 +6246,7 @@
                             rafraichir(panneauVA, libelle('VA', v));
                             rafraichir(panneauTDP, libelle('TDP', t));
                             rafraichir(panneauProfiler, `${p.cumul.total} observation(s) · toutes dates${p.modes.depart.cumul.total ? ` · ${p.modes.depart.cumul.total} lancement(s) reconstitué(s)` : ''}`);
-                            if (syntheseVA) syntheseVA.textContent = v.resume;
-                            if (syntheseTDP) syntheseTDP.textContent = t.resume;
+                            this.afficherNiveauxSynthese(destination, {va: v.resume, tdp: t.resume});
                             for (const e of historique.evenements) {
                                 if (e.nature === 'vol' || !e.camp || !e.intervalleDate) continue;
                                 const ns = [...new Set(v.observations.filter(o => o.rapports.includes(e.id)).flatMap(o => o.candidats.map(c => c.va)))].sort((a,b) => a-b);
@@ -6111,14 +6297,9 @@
                     try { if (bloc.isConnected) PerformancesHistorique.executer(calculer); }
                     catch (e) {
                         alerter(`Erreur historique : ${e.message}`);
-                        for (const [id, valeur] of [['rc-synthese-va', 'VA?'], ['rc-synthese-tdp', 'TDP?']]) {
-                            const ligne = destination.querySelector('#' + id);
-                            if (ligne && bloc.isConnected) ligne.textContent = valeur;
-                        }
                         if (bloc.isConnected) {
-                            const ec = destination.querySelector('#rc-synthese-ec');
+                            this.afficherNiveauxSynthese(destination, {va: '', tdp: '', ec: ''});
                             const troupes = destination.querySelector('#rc-synthese-troupes');
-                            if (ec) { ec.textContent = ' EC?'; ec.removeAttribute('title'); }
                             const armee = destination.querySelector('#rc-synthese-armee');
                             if (armee) { armee.textContent = 'Dernière armée totale présumée : indéterminée.'; }
                             if (troupes) { troupes.textContent = ''; }
@@ -6495,6 +6676,12 @@
     }
 
     class AnalyseRC {
+        static pseudoSynthese(cible, rapports) {
+            const canonique = ReferentielJoueurs.parPseudo(cible)?.pseudo;
+            if (canonique) return canonique;
+            const cle = Commun.norm(cible);
+            return rapports.flatMap(r => [r.attaquant, r.cible]).find(p => p && Commun.norm(p) === cle) || cible;
+        }
         static preuvesDatees(preuves, maximum = 2) {
             if (!preuves.length) return '';
             const triees = [...preuves].sort((a, b) => b.ms - a.ms);
@@ -6502,7 +6689,7 @@
             return `<div class="rc-preuves-exemples">${exemples.map(p => `<div>${p.html}</div>`).join('')}</div>${triees.length > maximum ? `<details class="rc-preuves"><summary>Voir les ${triees.length} références datées</summary>${triees.map(p => `<div>${p.html}</div>`).join('')}</details>` : ''}`;
         }
         static init() {
-            InterfaceGraphique.init(); const estMessagerie = SourceDonnees.estMessagerie; const NOMS = Commun.NOMS; const fmt = Commun.fmt; const somme = Commun.somme; const nombre = Commun.nombre; const echapper = Commun.echapper;
+            InterfaceGraphique.init(); const estMessagerie = SourceDonnees.estMessagerie; const NOMS = Commun.NOMS; const fmt = Commun.fmt; const somme = Commun.somme; const echapper = Commun.echapper;
             const secondes = s => Commun.duree(s);
             function afficherArmesRC(r, camp) { const n = r.niveauxHistoriques?.[camp]; return `<b${ConsolidationNiveaux.classeNiveau(n, 'A')}>${n ? ConsolidationNiveaux.afficher(n, 'A') : r.armes[camp] ?? 'Non déterminable'}</b>`; }
             function afficherDefense(d) { if (d.fragile) return `<span>${echapper(d.observation)}</span>`; if (d.bouclier !== null) return `Bouclier <b>${fmt(d.bouclier)}</b>`; if (d.lieu.length) return `Bouclier / niveau du lieu : <b>${d.lieu.map(c => c.join('/')).join(' · ')}</b>`; return `<span>Non déterminable — ${echapper(d.observation || 'Données insuffisantes')}</span>`; }
@@ -6527,11 +6714,12 @@
                     .match(/^[^\s\[\]()]+/u)?.[0] || '';
             }
             function syntheseLevels(b, details = false) {
+                const synthese = details === 'synthese';
                 const dates = b.donnees.filter(d => !d.r.dateEstimee && Number.isFinite(d.r.date?.ms) );
-                if (!dates.length) return details === 'resume' ? {niveau: 'A? B? D? L?', motif: 'Aucun RC daté', dernier: null} : details ? '<p>Aucun RC daté.</p>' : 'A? B? D? L?';
+                if (!dates.length) return synthese ? '' : details === 'resume' ? {niveau: 'A? B? D? L?', motif: 'Aucun RC daté', dernier: null} : details ? '<p>Aucun RC daté.</p>' : 'A? B? D? L?';
                 const ms = Math.max(...dates.map(d => d.r.date.ms));
                 const derniers = dates.filter(d => d.r.date.ms === ms && !d.niveaux.contradiction );
-                if (!derniers.length) return details === 'resume' ? {niveau: 'A? B? D? L? !', motif: 'Contradiction au dernier RC daté', dernier: null} : details ? '<p>Contradiction au dernier RC daté.</p>' : 'A? B? D? L? !';
+                if (!derniers.length) return synthese ? '' : details === 'resume' ? {niveau: 'A? B? D? L? !', motif: 'Contradiction au dernier RC daté', dernier: null} : details ? '<p>Contradiction au dernier RC daté.</p>' : 'A? B? D? L? !';
                 const score = d => Number(!!d.niveaux.BD?.length) + Number(!!d.niveaux.BL?.length);
                 const dernier = [...derniers].sort((a, b) => score(b) - score(a) || b.r.numero - a.r.numero )[0];
                 const n = dernier.niveaux;
@@ -6594,7 +6782,8 @@
                     });
                     return `<div class="rc-historique-niveau"><b>Origine des niveaux retenus</b>${lignes.join('')}</div>`;
                 }
-                const niveau = [format('A'), choixB === null ? format('B') : format('B', [choixB], conditionnel), lieu('D', n.BD), lieu('L', n.BL)].join(' ');
+                const niveaux = [format('A'), choixB === null ? format('B') : format('B', [choixB], conditionnel), lieu('D', n.BD), lieu('L', n.BL)];
+                const niveau = (synthese ? niveaux.filter(v => !/^[ABDL]\?$/.test(v)) : niveaux).join(' ');
                 if (details === 'resume') return {niveau, dernier, motif: conditionnel ? `B${choixB}? retenu pour l’affichage car le plus proche de A${referenceA} ; D/L associés aux couples compatibles` : 'Consolidation chronologique des niveaux et des couples B/D et B/L'};
                 return niveau;
             }
@@ -6625,8 +6814,8 @@
                 const b = cible ? CalculRC.bilanCible(retenus, cible) : null;
                 if (b) {
                     html.push(`<div class="rc-synthese-cible">
-                        <div><strong>${echapper(cible)}</strong> ${syntheseLevels(b)}</div>
-                        <div><span id="rc-synthese-tdp">TDP…</span> <span id="rc-synthese-va">VA…</span><span id="rc-synthese-ec"> EC?</span></div>
+                        <div><strong id="rc-synthese-pseudo">${echapper(AnalyseRC.pseudoSynthese(cible, rapports))}</strong> ${syntheseLevels(b, 'synthese')}</div>
+                        <div id="rc-synthese-niveaux" hidden><span id="rc-synthese-tdp"></span> <span id="rc-synthese-va"></span> <span id="rc-synthese-ec"></span></div>
                         <div>
                             <div id="rc-synthese-armee"><strong>Dernière armée totale présumée</strong> : indéterminée.</div>
                             <div>Maxima historiques estimés : OSD ${Commun.fmtCourt(b.osd)} / OSL ${Commun.fmtCourt(b.osl)} / FDF ${Commun.fmtCourt(b.fdf)}</div>
@@ -6726,7 +6915,7 @@
                             contenu.textContent = lignes.join('\n');
                             tableau.replaceWith(contenu);
                         });
-                        copie.querySelectorAll('button, .rc-statut-calcul, .rc-hors-copie').forEach(b => b.remove());
+                        copie.querySelectorAll('button, .rc-statut-calcul, .rc-hors-copie, #rc-synthese-niveaux[hidden]').forEach(b => b.remove());
                         return copie.textContent.trim().replace(/\n[ \t]+/g, '\n');
                     }).join('\n\n');
                     try {
@@ -6754,6 +6943,7 @@
                 const joueurs = pseudo ? [pseudo] : [...new Set(rapports.filter(r => !r.occupation && !r.dateEstimee && Number.isFinite(r.date?.ms))
                     .map(r => Commun.norm(r.attaquant)).filter(p => p && !['vous', 'adversaire'].includes(p)))];
                 const analyses = [];
+                const pseudoSynthese = destination.querySelector('#rc-synthese-pseudo');
                 for (const joueur of joueurs) {
                     const concerne = r => Commun.norm(r.attaquant) === joueur || Commun.norm(r.cible) === joueur;
                     const lot = [...SourceDonnees.reconstruireDatesRC(pseudo ? rapports : rapports.filter(concerne)), ...vols.filter(concerne)];
@@ -6764,6 +6954,7 @@
                     document.getElementById('rc-parametres').disabled = true;
                     if (copierBilan) copierBilan.disabled = true;
                     Promise.allSettled(analyses).finally(() => {
+                        if (pseudoSynthese?.isConnected) pseudoSynthese.textContent = AnalyseRC.pseudoSynthese(cible, rapports);
                         analysesVAEnCours--;
                         document.getElementById('rc-parametres').disabled = analysesVAEnCours > 0;
                         if (copierBilan?.isConnected) { copierBilan.disabled = false; delete destination.dataset.attente; }
@@ -7259,7 +7450,20 @@
 
     class DonneesJoueur {
         static CACHE_KEY = 'fz_donnees_joueur'; static CACHE_MS = 60 * 60 * 1000; static POSITION_MS = 7 * 24 * 60 * 60 * 1000; static PROFIL_MS = 60 * 60 * 1000; static requetes = new Map();
-        static lireCache() { try { const cache = JSON.parse(localStorage.getItem(this.CACHE_KEY)); return cache && cache.pseudo === Commun.pseudo ? cache : {pseudo: Commun.pseudo}; } catch (e) { return {pseudo: Commun.pseudo}; } }
+        static lireCache() {
+            try {
+                const cache = JSON.parse(localStorage.getItem(this.CACHE_KEY));
+                if (cache && cache.pseudo === Commun.pseudo) {
+                    if (cache.versionNiveaux !== 2) {
+                        delete cache.construction;
+                        delete cache.laboratoire;
+                        cache.versionNiveaux = 2;
+                    }
+                    return cache;
+                }
+            } catch (e) {}
+            return {pseudo: Commun.pseudo, versionNiveaux: 2};
+        }
         static enregistrer(champ, valeur) {
             const cache = this.lireCache();
             cache[champ] = {t: Date.now(), valeur};
@@ -7277,9 +7481,32 @@
                 localStorage.setItem(this.CACHE_KEY, JSON.stringify(cache));
             } catch (e) {}
         }
-        static niveaux(doc, indices = [], url = '') { const lignes = [...doc.querySelectorAll('.ligneAmelioration')]; if (indices.length && !indices.every(i => /\d+/.test(lignes[i]?.querySelector('.niveau_amelioration')?.textContent || ''))) throw new Error('Niveaux incomplets : ' + url); if (!lignes.length) return null; const valeurs = lignes.map((ligne) => { const element = ligne.querySelector('.niveau_amelioration'); const m = element && element.textContent.match(/\d+/); return m ? Number(m[0]) : 0; }); return valeurs; }
+        static niveaux(doc, indices = [], url = '') {
+            const lignes = [...doc.querySelectorAll('.ligneAmelioration')];
+            if (!lignes.length) return null;
+            const valeurs = lignes.map(ligne => {
+                const texte = ligne.querySelector('.niveau_amelioration')?.textContent.trim() || '';
+                const m = texte.match(/^(?:niveau\s*:?\s*)?\(?\s*(\d+)\s*\)?$/i);
+                return m && Number.isSafeInteger(Number(m[1])) ? Number(m[1]) : null;
+            });
+            if (indices.length && !this.niveauxValides(valeurs, indices)) throw new Error('Niveaux incomplets : ' + url);
+            return valeurs.some(n => n !== null) ? valeurs : null;
+        }
+        static niveauxValides(valeurs, indices = []) {
+            return Array.isArray(valeurs) && valeurs.some(n => Number.isSafeInteger(n) && n >= 0) && indices.every(i => Number.isSafeInteger(valeurs[i]) && valeurs[i] >= 0);
+        }
         static position(doc) { const liens = [...doc.querySelectorAll("a[href*='carte2.php']")]; const texte = liens.map((a) => a.textContent + ' ' + a.getAttribute('href')).join(' '); const m = texte.match(/x\s*=\s*(-?\d+)\D+?y\s*=\s*(-?\d+)/i) || (doc.body?.textContent || '').match(/x\s*=\s*(-?\d+)\s*et\s*y\s*=\s*(-?\d+)/i); return m ? {x: Number(m[1]), y: Number(m[2])} : null; }
-        static profilDepuisDocument(doc) { const coords = this.position(doc); if (!coords) return null; const lignes = doc.querySelectorAll('.tableau_score tr'); const terrain = lignes[1]?.querySelectorAll('td')[1]; const commerce = doc.querySelector("a[href^='commerce.php?ID=']"); const id = commerce?.getAttribute('href')?.match(/\d+/)?.[0] || null; return {...coords, terrain: terrain ? Commun.nombre(terrain.textContent) : 0, id}; }
+        static profilDepuisDocument(doc, reference = null) {
+            const coords = this.position(doc) ?? (reference ? {x: reference.x, y: reference.y} : null);
+            if (!coords) return null;
+            const lignes = doc.querySelectorAll('.tableau_score tr');
+            const cellule = lignes[1]?.querySelectorAll('td')[1];
+            const terrain = cellule ? Commun.terrain(cellule.textContent) : null;
+            const commerce = doc.querySelector("a[href^='commerce.php?ID=']");
+            const id = Number(commerce?.getAttribute('href')?.match(/\d+/)?.[0] || reference?.id || 0);
+            if (reference && id && id !== reference.id) throw new Error('ID différent du référentiel.');
+            return {...coords, terrain, id: Number.isSafeInteger(id) && id > 0 ? id : null};
+        }
         static cleProfil(pseudo) { return Commun.norm(pseudo); }
         static enregistrerProfil(pseudo, profil) {
             if (!pseudo || !profil) return;
@@ -7293,9 +7520,9 @@
             }
             this.sauvegarderCache(cache);
         }
-        static recupererDocument(cle, chemin, extracteur) {
+        static recupererDocument(cle, chemin, extracteur, options = {}) {
             if (this.requetes.has(cle)) return this.requetes.get(cle);
-            const requete = fetch(chemin, {credentials: 'same-origin'})
+            const requete = fetch(chemin, {credentials: 'same-origin', ...options})
                 .then(r => {
                     if (!r.ok) throw new Error('HTTP ' + r.status + ' : ' + chemin);
                     return r.text();
@@ -7305,17 +7532,24 @@
             this.requetes.set(cle, requete);
             return requete;
         }
-        static profil(pseudo) {
+        static profil(pseudo, {terrainRequis = false, reference = null} = {}) {
             const cle = this.cleProfil(pseudo);
             const entree = this.lireCache().profils?.[cle];
-            if (this.valide(entree, this.PROFIL_MS)) return Promise.resolve(entree.valeur);
-            return this.recupererDocument('profil:' + cle, '/Membre.php?Pseudo=' + encodeURIComponent(pseudo), (doc, html) => {
+            if (this.valide(entree, this.PROFIL_MS) && (!terrainRequis || Number.isSafeInteger(entree.valeur?.terrain) && entree.valeur.terrain > 0)) return Promise.resolve(entree.valeur);
+            return this.recupererDocument('profil:' + cle + (terrainRequis ? ':terrain' : ''), '/Membre.php?Pseudo=' + encodeURIComponent(pseudo), (doc, html) => {
                 if (html.includes('Aucun joueurs avec le pseudo')) throw new Error('profil');
-                const profil = this.profilDepuisDocument(doc);
-                if (!profil) throw new Error('profil');
+                const profil = this.profilDepuisDocument(doc, reference);
+                if (!profil || terrainRequis && (!Number.isSafeInteger(profil.terrain) || profil.terrain <= 0)) throw new Error('Profil ou TdC introuvable.');
                 this.enregistrerProfil(pseudo, profil);
                 return profil;
             });
+        }
+        static async profilAttaque(pseudo) {
+            await ReferentielJoueurs.assurer();
+            const reference = ReferentielJoueurs.obtenir(pseudo);
+            const profil = await this.profil(pseudo, {terrainRequis: true, reference});
+            if (reference && profil.id && reference.id !== Number(profil.id)) throw new Error('ID différent du référentiel.');
+            return {...profil, id: profil.id ?? reference?.id ?? null};
         }
         static lirePage(champ, chemin, extracteur) {
             const cache = this.lireCache()[champ];
@@ -7326,25 +7560,30 @@
                 return this.enregistrer(champ, valeur);
             });
         }
-        static construction() { return this.lirePage('construction', '/construction.php', this.niveaux); }
-        static laboratoire() { return this.lirePage('laboratoire', '/laboratoire.php', this.niveaux); }
-        static async lireNiveaux({force = false, indicesConstr = [], indicesRech = []} = {}) {
-            const lire = (champ, url, indices) => this.recupererDocument('niveaux:' + champ, url, doc => {
-                const niveaux = this.niveaux(doc, indices, url);
-                if (!niveaux) throw new Error('Données introuvables : ' + url);
-                return this.enregistrer(champ, niveaux);
+        static lireNiveauxPage(champ, indices = [], force = false) {
+            const chemin = '/' + champ + '.php';
+            const cache = this.lireCache()[champ];
+            if (!force && this.valide(cache) && this.niveauxValides(cache.valeur, indices)) return Promise.resolve(cache.valeur);
+            const cle = 'niveaux:' + champ;
+            return this.recupererDocument(cle, chemin, doc => {
+                const valeurs = this.niveaux(doc, [], chemin);
+                if (!valeurs) throw new Error('Données introuvables : ' + chemin);
+                return this.enregistrer(champ, valeurs);
+            }, {cache: 'no-store'}).then(valeurs => {
+                if (!this.niveauxValides(valeurs, indices)) throw new Error('Niveaux incomplets : ' + chemin);
+                return valeurs;
             });
-            const [constr, rech] = await Promise.all(force ? [
-                lire('construction', '/construction.php', indicesConstr), lire('laboratoire', '/laboratoire.php', indicesRech)
-            ] : [this.construction(), this.laboratoire()]);
-            const verifier = (niveaux, indices) => Array.isArray(niveaux) && indices.every(i => Number.isSafeInteger(niveaux[i]) && niveaux[i] >= 0);
-            if (!verifier(constr, indicesConstr) || !verifier(rech, indicesRech)) throw new Error('Niveaux de constructions ou de recherches incomplets.');
+        }
+        static construction(indices = [], force = false) { return this.lireNiveauxPage('construction', indices, force); }
+        static laboratoire(indices = [], force = false) { return this.lireNiveauxPage('laboratoire', indices, force); }
+        static async lireNiveaux({force = false, indicesConstr = [], indicesRech = []} = {}) {
+            const [constr, rech] = await Promise.all([this.construction(indicesConstr, force), this.laboratoire(indicesRech, force)]);
             return {constr, rech};
         }
         static async coordonnees(pseudo = Commun.pseudo) { await ReferentielJoueurs.assurer(); const joueur = ReferentielJoueurs.obtenir(pseudo); if (joueur) return {x: joueur.x, y: joueur.y}; if (pseudo === Commun.pseudo) return this.lirePage('position', '/Membre.php?Pseudo=' + encodeURIComponent(pseudo), this.position); const profil = await this.profil(pseudo); return {x: profil.x, y: profil.y}; }
         static releverNiveaux(champ, doc = document) {
             const niveaux = this.niveaux(doc);
-            if (niveaux) this.enregistrer(champ, niveaux);
+            if (niveaux && this.niveauxValides(niveaux)) this.enregistrer(champ, niveaux);
         }
         static releverProfil(pseudo, doc = document) {
             const profil = this.profilDepuisDocument(doc);
@@ -7388,111 +7627,152 @@
             }
             if (pseudo.toLowerCase() === Commun.pseudo.toLowerCase()) {
                 try {
-                    const niveaux = await this.laboratoire();
+                    const niveaux = await this.laboratoire([6]);
                     if (Number.isSafeInteger(niveaux[6]) && niveaux[6] >= 0 && niveaux[6] <= 1000) return {niveau: niveaux[6], source: 'laboratoire'};
                 } catch (e) {}
             }
             if (erreurBase) throw erreurBase;
             return null;
         }
-        static async infosTrajet() { const [coords, niveaux] = await Promise.all([ DonneesJoueur.coordonnees(), DonneesJoueur.laboratoire() ]); const niveau = niveaux[6]; if (!coords || !Number.isFinite(niveau)) throw new Error('infos introuvables'); return {x: coords.x, y: coords.y, niveau}; }
+        static async infosTrajet() { const [coords, niveaux] = await Promise.all([ DonneesJoueur.coordonnees(), DonneesJoueur.laboratoire([6]) ]); const niveau = niveaux[6]; if (!coords || !Number.isSafeInteger(niveau) || niveau < 0) throw new Error('infos introuvables'); return {x: coords.x, y: coords.y, niveau}; }
     }
 
     class DonneesArmee {
         static nom(ligne) {
             return ligne.cells[0]?.querySelector('.pas_sur_telephone')?.textContent || ligne.cells[0]?.textContent;
         }
-        static lignes(doc) {
-            return [...doc.querySelectorAll('.simulateur tr[align=center]')];
-        }
-        static statistiques(doc) {
-            const rows = this.lignes(doc).slice(0, Commun.NOMS.length);
-            if (rows.length < Commun.NOMS.length) return null;
-            const tdc = [], dome = [], loge = [];
-            rows.forEach((tr, i) => {
-                const tds = [...tr.children];
-                const sp = tr.querySelector('td:nth-child(3) span');
-                tdc[i] = sp ? Commun.nombre(sp.textContent) : 0;
-                let d = 0;
-                tds.slice(3, tds.length - 2).forEach(td => { const v = Commun.nombre(td.textContent); if (v) d = v; });
-                dome[i] = d;
-                loge[i] = tds.length >= 2 ? Commun.nombre(tds[tds.length - 2].textContent) : 0;
+        static tableGarnisons(doc, strict) {
+            const tables = [...doc.querySelectorAll('table.simulateur, .simulateur table')];
+            const titre = tables.find(t => [...t.querySelectorAll('h3')].some(h => Commun.norm(h.textContent).includes('troupes en garnison')));
+            if (titre || strict) return titre ?? null;
+            const candidates = tables.filter(table => {
+                const indices = this.lignes(table).map(tr => Commun.indexUnite(this.nom(tr))).filter(i => i >= 0);
+                return indices.length === Commun.NOMS.length && new Set(indices).size === Commun.NOMS.length;
             });
-            return {rows, tdc, dome, loge};
+            return candidates.length === 1 ? candidates[0] : null;
         }
-        static garnisons(doc, strict = false) {
-            let lignes = this.lignes(doc);
-            if (strict) {
-                const table = [...doc.querySelectorAll('table.simulateur')].find(t => [...t.querySelectorAll('h3')].some(h => Commun.norm(h.textContent).includes('troupes en garnison')));
-                if (!table) throw new Error('Table des troupes en garnison introuvable.');
-                lignes = [...table.querySelectorAll('tr[align="center"]')].slice(0, Commun.NOMS.length);
+        static lignes(table) {
+            return [...table.querySelectorAll('tr[align="center"]')].filter(tr => tr.closest('table') === table);
+        }
+        static effectif(texte) {
+            const s = texte.trim();
+            return s ? Commun.entierTexte(s) : 0;
+        }
+        static lireLigne(ligne) {
+            const cellules = [...ligne.cells].slice(1);
+            const colonnes = cellules.flatMap(td => Array(td.colSpan || 1).fill(td));
+            let repartition = null, valeurs;
+            if (colonnes.length === 9) {
+                const centres = [1, 4, 7].map(i => colonnes[i]);
+                const centresDistincts = new Set(centres).size === 3 || centres.every(td => this.effectif(td.textContent) === 0);
+                const autres = cellules.filter(td => !centres.includes(td) && td.textContent.trim());
+                const nombresOmis = autres.some(td => Commun.entierTexte(td.textContent) !== null);
+                if (centresDistincts && !nombresOmis) {
+                    repartition = centres.map(td => this.effectif(td.textContent));
+                    valeurs = repartition;
+                }
+            } else if (cellules.length === 3) {
+                repartition = cellules.map(td => this.effectif(td.textContent));
+                valeurs = repartition;
             }
-            const effectifs = Array(Commun.NOMS.length).fill(null);
-            for (const ligne of lignes) {
+            if (!valeurs) {
+                const textes = cellules.map(td => td.textContent.trim()).filter(Boolean);
+                if (!cellules.length || textes.length > 3) return null;
+                valeurs = textes.map(t => this.effectif(t));
+            }
+            if (valeurs.some(n => !Number.isSafeInteger(n) || n < 0)) return null;
+            const total = Commun.somme(valeurs);
+            return Number.isSafeInteger(total) ? {total, repartition} : null;
+        }
+        static extraire(doc, strict = false) {
+            const erreur = message => {
+                if (strict) throw new Error(message);
+                return null;
+            };
+            const table = this.tableGarnisons(doc, strict);
+            if (!table) return erreur('Table des troupes en garnison introuvable ou ambiguë.');
+            const n = Commun.NOMS.length;
+            const effectifs = Array(n).fill(null), tdc = Array(n).fill(null), dome = Array(n).fill(null), loge = Array(n).fill(null), rows = [];
+            for (const ligne of this.lignes(table)) {
                 const nom = this.nom(ligne);
                 const i = Commun.indexUnite(nom);
-                if (i < 0 || i >= effectifs.length) {
-                    if (strict) throw new Error('Troupe inconnue ou en double : ' + (nom || '?'));
-                    continue;
-                }
-                if (effectifs[i] !== null) {
-                    if (strict) throw new Error('Troupe inconnue ou en double : ' + (nom || '?'));
-                    return null;
-                }
-                const cellules = [...ligne.cells].slice(1);
-                let garnisons;
-                if (strict) {
-                    const valeurs = cellules.map(td => td.textContent.trim()).filter(Boolean);
-                    if (valeurs.length > 3 || valeurs.some(v => !/^\d[\d\s]*$/.test(v))) throw new Error('Garnisons non reconnues pour ' + nom);
-                    garnisons = valeurs.map(v => Commun.nombre(v));
-                } else {
-                    const colonnes = cellules.flatMap(td => Array(td.colSpan || 1).fill(td.textContent.trim()));
-                    if (colonnes.length !== 9) return null;
-                    garnisons = [1, 4, 7].map(j => colonnes[j] ? Commun.entierTexte(colonnes[j]) : 0);
-                    if (garnisons.some(n => n === null)) return null;
-                }
-                const total = Commun.somme(garnisons);
-                if (!Number.isSafeInteger(total) || total < 0) {
-                    if (strict) throw new Error('Effectif hors limites pour ' + nom);
-                    return null;
-                }
-                effectifs[i] = total;
+                if (i < 0) continue;
+                if (effectifs[i] !== null) return erreur('Troupe en double : ' + nom);
+                const resultat = this.lireLigne(ligne);
+                if (!resultat) return erreur('Garnisons non reconnues pour ' + nom);
+                effectifs[i] = resultat.total;
+                if (resultat.repartition) [tdc[i], dome[i], loge[i]] = resultat.repartition;
+                rows.push(ligne);
             }
-            if (effectifs.some(n => n === null)) {
-                if (strict) throw new Error('Armée incomplète : les 14 types doivent être reconnus.');
-                return null;
-            }
-            return effectifs;
+            if (effectifs.some(n => n === null)) return erreur('Armée incomplète : les 14 types doivent être reconnus.');
+            return {rows, tdc, dome, loge, effectifs};
+        }
+        static statistiques(doc) {
+            const donnees = this.extraire(doc);
+            if (!donnees || [donnees.tdc, donnees.dome, donnees.loge].some(a => a.some(n => n === null))) return null;
+            return donnees;
+        }
+        static garnisons(doc, strict = false) {
+            return this.extraire(doc, strict)?.effectifs ?? null;
         }
         static lireGarnisonsActuelles() {
-            return DonneesJoueur.recupererDocument('chasse:armee', '/Armee.php', doc => this.garnisons(doc, true));
+            return DonneesJoueur.recupererDocument('chasse:armee', '/Armee.php', doc => this.garnisons(doc, true), {cache: 'no-store'});
         }
     }
 
     class DonneesAlliance {
         static pseudoLien(lien) {
-            const url = new URL(lien.getAttribute('href'), location.href);
-            return url.origin === location.origin && url.pathname.toLowerCase() === '/membre.php' ? url.searchParams.get('Pseudo') : null;
+            try {
+                const url = new URL(lien.getAttribute('href'), location.href);
+                return url.origin === location.origin && url.pathname.toLowerCase() === '/membre.php' ? url.searchParams.get('Pseudo') : null;
+            } catch (e) {
+                return null;
+            }
         }
-        static *lignes(table, selecteur = null) {
+        static *lignes(table) {
             for (const tr of table.querySelectorAll('tr')) {
-                const lien = selecteur ? tr.querySelector(selecteur) : Array.from(tr.querySelectorAll('a[href]')).find(a => this.pseudoLien(a));
+                const lien = [...tr.querySelectorAll('a[href]')].find(a => this.pseudoLien(a));
                 const cellule = lien?.closest('td');
-                if (cellule) yield {tr, lien, cellule};
+                if (cellule) yield {tr, lien, cellule, pseudo: this.pseudoLien(lien)};
+            }
+        }
+        static indexColonne(cellule) {
+            return Array.from(cellule.parentElement.cells).slice(0, cellule.cellIndex).reduce((n, td) => n + (td.colSpan || 1), 0);
+        }
+        static colonne(tr, index) {
+            let debut = 0;
+            for (const cellule of tr.cells) {
+                const fin = debut + (cellule.colSpan || 1);
+                if (index >= debut && index < fin) return cellule;
+                debut = fin;
+            }
+            return null;
+        }
+        static *lignesTerrains(table) {
+            if (!table) return;
+            const entete = table.querySelector('#headTerrain');
+            let indexTerrain = entete ? this.indexColonne(entete) : -1;
+            if (indexTerrain < 0) {
+                for (const tr of table.querySelectorAll('tr')) {
+                    if ([...tr.querySelectorAll('a[href]')].some(a => this.pseudoLien(a))) break;
+                    for (const cellule of tr.cells) {
+                        if (/^(?:terrain(?: de chasse)?|tdc)(?:\s*\(.*\))?$/i.test(cellule.textContent.trim())) indexTerrain = this.indexColonne(cellule);
+                    }
+                    if (indexTerrain >= 0) break;
+                }
+            }
+            const nbColonnes = Array.from(table.rows[0]?.cells || []).reduce((n, td) => n + (td.colSpan || 1), 0);
+            for (const ligne of this.lignes(table)) {
+                const {tr, cellule} = ligne;
+                const celluleTerrain = indexTerrain >= 0 ? this.colonne(tr, indexTerrain) : tr.cells[cellule.cellIndex === 3 ? (nbColonnes >= 11 ? 5 : 4) : cellule.cellIndex + 2] ?? null;
+                yield {...ligne, celluleTerrain, tdc: celluleTerrain ? Commun.terrain(celluleTerrain.textContent) : null};
             }
         }
         static membres(table) {
-            if (!table) return [];
-            const entete = table.querySelector('#headTerrain');
-            const index = entete ? Array.from(entete.parentElement.cells).slice(0, entete.cellIndex).reduce((n, td) => n + td.colSpan, 0) : -1;
             const joueurs = [];
-            for (const {tr, lien, cellule: celluleLien} of this.lignes(table)) {
-                const pseudo = this.pseudoLien(lien);
-                const cellule = tr.cells[index >= 0 ? index : celluleLien.cellIndex + 2];
-                const texte = cellule?.textContent.trim() || '';
-                const tdc = /^[0-9][0-9\s.]*$/.test(texte) ? Number(texte.replace(/[\s.]/g, '')) : NaN;
+            for (const {pseudo, tdc, lien} of this.lignesTerrains(table)) {
                 const id = ReferentielJoueurs.obtenir(pseudo)?.id;
-                if (Number.isSafeInteger(tdc) && tdc > 0) joueurs.push({pseudo, tdc, id, lien: lien.href});
+                if (tdc > 0) joueurs.push({pseudo, tdc, id, lien: lien.href});
             }
             return joueurs;
         }
@@ -7500,32 +7780,14 @@
             const map = new Map();
             const table = root.querySelector('#tabMembresAlliance');
             if (!table) throw new Error('Tableau des membres introuvable.');
-            let indexTerrain = -1;
-            for (const tr of table.querySelectorAll('tr')) {
-                if (tr.querySelector('a[href*="Membre.php?Pseudo="]')) break;
-                let index = 0;
-                for (const td of tr.cells) {
-                    if (/^(?:terrain(?: de chasse)?|tdc)(?:\s*\(.*\))?$/i.test(td.textContent.trim())) indexTerrain = index;
-                    index += td.colSpan || 1;
-                }
-                if (indexTerrain >= 0) break;
-            }
-            const nbColonnes = Array.from(table.rows[0]?.cells || []).reduce((n, td) => n + (td.colSpan || 1), 0);
-            for (const {tr, lien, cellule} of this.lignes(table, 'a[href*="Membre.php?Pseudo="]')) {
-                // À défaut d’en-tête explicite, reprendre les indices de EE-Admin v6.
-                const index = indexTerrain >= 0 ? indexTerrain
-                    : cellule.cellIndex === 3 ? (nbColonnes >= 11 ? 5 : 4) : cellule.cellIndex + 2;
-                const td = tr.cells[index];
-                if (!td) throw new Error('Colonne TdC introuvable pour ' + lien.textContent.trim() + '.');
-                const n = ChaineTdc.nombre(td.textContent);
-                if (n !== null) map.set(ChaineTdc.clePseudo(lien.textContent), n);
-                else if (/^\s*0\s*$/.test(td.textContent)) map.set(ChaineTdc.clePseudo(lien.textContent), 0);
-                else throw new Error('TdC illisible pour ' + lien.textContent.trim() + '.');
+            for (const {pseudo, celluleTerrain, tdc} of this.lignesTerrains(table)) {
+                if (!celluleTerrain) throw new Error('Colonne TdC introuvable pour ' + pseudo + '.');
+                if (tdc === null) throw new Error('TdC illisible pour ' + pseudo + '.');
+                map.set(ChaineTdc.clePseudo(pseudo), tdc);
             }
             if (!map.size) throw new Error('Aucun TdC lisible dans le tableau des membres.');
             return map;
         }
-
         static async attendreTerrains(root, delai = 10000) {
             const debut = Date.now();
             let erreur;
@@ -7593,10 +7855,10 @@
             const estPlus = Commun.comptePlus;
             var texte = (document.querySelector(".simulateur") || document.body).textContent;
             var mD = texte.match(/D[ôo]me\s*\((\d+)\)/i), mL = texte.match(/Loge\s*\((\d+)\)/i);
-            var nivDome = mD ? parseInt(mD[1], 10) : 0, nivLoge = mL ? parseInt(mL[1], 10) : 0;
-            lireNiveaux().then(function(n){
+            var nivDome = mD ? parseInt(mD[1], 10) : null, nivLoge = mL ? parseInt(mL[1], 10) : null;
+            lireNiveaux({indicesConstr: [3, 4], indicesRech: [0, 1, 2]}).then(function(n){
                 if (document.getElementById("fz_statsArmee")) return;
-                var bouclier = n.rech[1] || 0, armes = n.rech[2] || 0, tdp = CalculArmee.niveauPonte(n.constr, n.rech, false);
+                var bouclier = n.rech[1], armes = n.rech[2], tdp = CalculArmee.niveauPonte(n.constr, n.rech);
                 var dernier = rows[rows.length - 1];
                 function ligne(html, cache){
                     var tr = document.createElement("tr");
@@ -7618,7 +7880,7 @@
                 }
                 var arm = [tdc, dome, loge], niv = [0, nivDome, nivLoge];
                 if (!estPlus && !Commun.estToolzzz) {
-                    bloc("Vie", IMG_VIE, function(l){ return vieTotale(arm[l], bouclier, l, niv[l]); }, function(l){ return sommeStat(arm[l], VIE_UNITE); });
+                    bloc("Vie", IMG_VIE, function(l){ return l > 0 && niv[l] === null ? NaN : vieTotale(arm[l], bouclier, l, niv[l]); }, function(l){ return sommeStat(arm[l], VIE_UNITE); });
                     bloc("Dégâts en Attaque", IMG_ATT_A, function(l){ return statTotale(arm[l], ATT_UNITE, armes); }, function(l){ return sommeStat(arm[l], ATT_UNITE); });
                     bloc("Dégâts en Défense", IMG_DEF_A, function(l){ return statTotale(arm[l], DEF_UNITE, armes); }, function(l){ return sommeStat(arm[l], DEF_UNITE); });
                     ligne("<td>Consommation Journalière</td>" + [0, 1, 2].map(function(l){ return "<td colspan=3>" + IMG_POMME + " " + formater(consommation(arm[l], l + 1)) + "</td>"; }).join(""));
@@ -7644,44 +7906,92 @@
             const attente = (this.SECONDE_CIBLE - seconde + 60) % 60;
             return attente === 0 ? 60 : attente;
         }
-        static simulerFlood(unites, tdcAtt, tdcCible, methode, attaques, tdcUniforme, reste, indSupp){
-            var floods = [], d = {att: tdcAtt, cible: tdcCible, unite: CalculArmee.sommeUnites(unites), reste: reste};
-            function poser(prise, priseMax) { if (!Commun.attaqueAutorisee(d.att, d.cible)) { return false; } floods.push(prise); d.att += priseMax; d.cible -= priseMax; d.unite -= prise; d.reste--; return true; }
-            if (attaques[0]){ var pm = Math.min(attaques[0], Commun.priseMax(d.cible)); d.att += pm; d.cible -= pm; d.unite -= attaques[0]; d.reste--; }
-            floods.push(attaques[0]);
-            if (d.unite > 0){
-                var prise, i, n;
-                if (methode == 0){
-                    for (i = 1; i < attaques.length; i++){ prise = Math.min(d.unite, attaques[i]); poser(prise, Math.min(prise, Commun.priseMax(d.cible))); if (d.unite <= 0 || d.reste == 0) break; }
-                } else if (methode == 1){
-                    while (d.unite > 0 && d.reste > 0) {
-                        const maximum = Math.min(d.unite, Commun.priseMax(d.cible));
-                        if (maximum <= 0) break;
-                        const limite = d.reste > 1
-                            ? Commun.priseMaxRestantAPortee(d.att, d.cible)
-                            : maximum;
-                        const prise = limite > 0 ? Math.min(maximum, limite) : maximum;
-                        if (!poser(prise, prise)) break;
-                    }
-                } else if (methode == 2){
-                    for (i = 0, n = d.reste; i < n; i++){ prise = Math.min(d.unite, tdcUniforme); poser(prise, Math.min(prise, Commun.priseMax(d.cible))); if (d.unite <= 0) break; }
-                } else if (methode == 3){
-                    for (i = 0, n = d.reste; i < n; i++){ prise = Math.min(d.unite, Commun.priseMax(d.cible)); poser(prise, prise); if (d.unite <= 0) break; }
+        static simulerFlood(unites, tdcAtt, tdcCible, methode, attaques, tdcUniforme, reste, indSupp) {
+            const entier = n => Number.isSafeInteger(n) && n >= 0;
+            const total = Commun.somme(unites);
+            if (!unites.every(entier) || !entier(total) || !entier(tdcAtt) || !entier(tdcCible) || !Number.isSafeInteger(tdcAtt + tdcCible) || tdcAtt <= 0 || tdcCible <= 0 || !entier(reste) || !attaques.every(entier) || !entier(tdcUniforme) || ![0, 1, 2, 3].includes(Number(methode))) return [0];
+            const floods = [0];
+            const d = {att: tdcAtt, cible: tdcCible, unite: total, reste};
+            const portee = () => Commun.attaqueAutorisee(d.att, d.cible);
+            const poser = n => {
+                if (!entier(n) || !n || !d.reste || !portee()) return 0;
+                const effectif = Math.min(d.unite, n);
+                if (!effectif) return 0;
+                const prise = Math.min(effectif, Commun.priseMax(d.cible));
+                d.att += prise;
+                d.cible -= prise;
+                d.unite -= effectif;
+                d.reste--;
+                return effectif;
+            };
+            floods[0] = poser(attaques[0] ?? 0);
+            const places = d.reste;
+            methode = Number(methode);
+            if (methode === 0) {
+                for (let i = 1; i < attaques.length && i <= places; i++) floods.push(poser(attaques[i]));
+            } else if (methode === 1) {
+                while (d.unite > 0 && d.reste > 0 && portee()) {
+                    const maximum = Math.min(d.unite, Commun.priseMax(d.cible));
+                    if (!maximum) break;
+                    const limite = d.reste > 1 ? Commun.priseMaxRestantAPortee(d.att, d.cible) : maximum;
+                    const effectif = poser(limite > 0 ? Math.min(maximum, limite) : maximum);
+                    if (!effectif) break;
+                    floods.push(effectif);
                 }
+            } else {
+                for (let i = 0; i < places; i++) floods.push(poser(methode === 2 ? tdcUniforme : Commun.priseMax(d.cible)));
             }
-            if (indSupp > 0 && d.unite > 0 && indSupp < floods.length) floods[indSupp] += d.unite;
+            if (indSupp > 0 && floods[indSupp] > 0 && d.unite > 0) {
+                floods[indSupp] += d.unite;
+                let modifie;
+                do {
+                    modifie = false;
+                    let a = tdcAtt, b = tdcCible;
+                    for (let i = 0; i < floods.length; i++) {
+                        if (!floods[i]) continue;
+                        if (!Commun.attaqueAutorisee(a, b)) {
+                            if (i <= indSupp) return [0];
+                            floods[indSupp] += floods[i];
+                            floods[i] = 0;
+                            modifie = true;
+                            continue;
+                        }
+                        const prise = Math.min(floods[i], Commun.priseMax(b));
+                        a += prise;
+                        b -= prise;
+                    }
+                } while (modifie);
+            }
             return floods;
         }
-        static repartirFlood(unites, floods){
-            var dispo = unites.slice(), rep = [];
-            floods.forEach(function(f, i){
-                var reste = f; rep[i] = [];
-                for (var j = 0; j < Commun.NOMS.length; j++){
-                    var t = (reste > 0 && dispo[j] > 0) ? Math.min(dispo[j], reste) : 0;
-                    rep[i][j] = t; reste -= t; dispo[j] -= t;
-                }
+        static verifierPlan(unites, floods, tdcAtt, tdcCible, places) {
+            const entier = n => Number.isSafeInteger(n) && n >= 0;
+            if (!unites.every(entier) || !floods.every(entier) || !entier(tdcAtt) || !entier(tdcCible) || !tdcAtt || !tdcCible || !Number.isSafeInteger(tdcAtt + tdcCible) || !entier(places)) throw new Error('Données de lancement invalides.');
+            const n = floods.filter(Boolean).length;
+            if (!n || n > places) throw new Error('Nombre d’attaques invalide.');
+            let a = tdcAtt, b = tdcCible;
+            for (const effectif of floods) {
+                if (!effectif) continue;
+                if (!Commun.attaqueAutorisee(a, b)) throw new Error('Une attaque est hors de portée.');
+                const prise = Math.min(effectif, Commun.priseMax(b));
+                a += prise;
+                b -= prise;
+            }
+            return this.repartirFlood(unites, floods);
+        }
+        static repartirFlood(unites, floods) {
+            const entier = n => Number.isSafeInteger(n) && n >= 0;
+            if (unites.length > Commun.NOMS.length || !unites.every(entier) || !floods.every(entier) || !Number.isSafeInteger(Commun.somme(unites)) || !Number.isSafeInteger(Commun.somme(floods)) || Commun.somme(floods) > Commun.somme(unites)) throw new Error('Répartition impossible : effectifs insuffisants ou invalides.');
+            const dispo = unites.slice();
+            return floods.map(effectif => {
+                let reste = effectif;
+                return Array.from({length: Commun.NOMS.length}, (_, i) => {
+                    const n = Math.min(reste, dispo[i] ?? 0);
+                    reste -= n;
+                    dispo[i] = (dispo[i] ?? 0) - n;
+                    return n;
+                });
             });
-            return rep;
         }
         static cibles(joueurs, attaquant) {
             return joueurs.filter(j => j.pseudo.toLowerCase() !== attaquant.pseudo.toLowerCase() && Commun.attaqueAutorisee(attaquant.tdc, j.tdc));
@@ -7700,10 +8010,7 @@
             const UNITE_SONDE = 1;
             const NOMS_METHODE = ["Manuelle", "Optimisée", "Uniforme", "Dégressive"];
             const ORDRE_POST = Commun.ORDRE_POST;
-            const nombre = Commun.nombre;
             const formater = Commun.fmt;
-            const lireNiveaux = DonneesJoueur.lireNiveaux.bind(DonneesJoueur);
-            const pad2 = CalculFlood.pad2.bind(CalculFlood);
             const dateCourte = CalculFlood.dateCourte.bind(CalculFlood);
             const dateRC = CalculFlood.dateRC.bind(CalculFlood);
             const dureeComplete = s => Commun.duree(s, 'complet');
@@ -7711,8 +8018,6 @@
             const attenteSynchro = CalculFlood.attenteSynchro.bind(CalculFlood);
             const attaqueAutorisee = Commun.attaqueAutorisee.bind(Commun);
             const simulerFlood = CalculFlood.simulerFlood.bind(CalculFlood);
-            const repartirFlood = CalculFlood.repartirFlood.bind(CalculFlood);
-            const lireProfil = DonneesJoueur.profil.bind(DonneesJoueur);
             const lireMaPosition = DonneesJoueur.lireMaPosition.bind(DonneesJoueur, MOI);
             function pageAttaquer(){
                 function erreur(msg){ console.error("Chasseurs : page attaque -", msg); var d = document.createElement("div"); d.style.cssText = "color:#a94442;background:#f2dede;font:12px Arial,sans-serif;padding:4px 8px;margin:4px;text-align:center"; d.textContent = "Chasseurs (flood) : " + msg; var c = document.getElementById("centre") || document.body; c.insertBefore(d, c.firstChild); }
@@ -7725,20 +8030,29 @@
                 if (manque.length){ erreur("éléments introuvables : " + manque.join(", ")); return; }
                 var pseudoCible = champCible.value;
                 var champUnite = function(i){ return document.getElementById("unite" + i); };
-                function lireArmee(){ return ORDRE_POST.map(function(p){ var el = champUnite(p); return el ? nombre(el.value) : 0; }); }
-                var armee = lireArmee();
+                function lireArmee() {
+                    return ORDRE_POST.map(p => {
+                        const el = champUnite(p);
+                        return el?.validity?.badInput ? null : el && el.value.trim() ? Commun.entierTexte(el.value) : 0;
+                    });
+                }
                 var enRoute = (document.getElementById("centre") || document.body).textContent.split(/- Vous allez attaquer|- Des renforts arrivent/g).length;
                 Promise.all([
-                    lireNiveaux().catch(function(){ return {rech: []}; }),
+                    DonneesJoueur.laboratoire([6]),
                     lireMaPosition().catch(function(){ throw "position de votre compte introuvable (profil)"; }),
-                    lireProfil(pseudoCible).catch(function(){ throw "profil de la cible introuvable (" + pseudoCible + ")"; })
+                    DonneesJoueur.profilAttaque(pseudoCible).catch(function(){ throw "profil de la cible introuvable (" + pseudoCible + ")"; })
                 ]).then(function(r){
                     if (document.getElementById("o_prepaFlood") || document.getElementById("o_btnSynchro") || document.getElementById("fz_prepaFlood")){ erreur("Outiiil est actif sur cette page : désactivez-le pour utiliser le lanceur de ce script."); return; }
-                    construireAttaque(r[0].rech[6] || 0, r[1], r[2], pseudoCible, armee, lireArmee, champUnite, btn, form, simulateur, enRoute);
+                    construireAttaque(r[0][6], r[1], r[2], pseudoCible, lireArmee, champUnite, btn, form, simulateur, enRoute);
                 }).catch(function(e){ erreur(typeof e == "string" ? e : "erreur " + (e && e.message || e)); });
             }
-            function construireAttaque(va, moi, cible, pseudoCible, armee, lireArmee, champUnite, btn, form, simulateur, enRoute){
-                var nbAttaque = va + 2 - enRoute; var trajet = tempsTrajet(va, moi, cible); var mienTdc = nombre((document.getElementById("quantite_tdc") || {}).textContent); var idCible = (location.search.match(/Attaquer=(\d+)/) || [])[1] || cible.id; var methodeInit = METHODE_FLOOD_DEFAUT; var st = document.createElement("style");
+            function construireAttaque(va, moi, cible, pseudoCible, lireArmee, champUnite, btn, form, simulateur, enRoute){
+                const nbAttaque = Math.max(0, va + 2 - enRoute);
+                const trajet = tempsTrajet(va, moi, cible);
+                const mienTdc = Commun.terrain(document.getElementById("quantite_tdc")?.textContent);
+                const idCible = Number(new URLSearchParams(location.search).get("Attaquer") || cible.id);
+                if (!Number.isSafeInteger(idCible) || idCible <= 0 || (cible.id && Number(cible.id) !== idCible) || !Number.isSafeInteger(mienTdc) || mienTdc <= 0 || !Number.isSafeInteger(cible.terrain) || cible.terrain <= 0 || !Number.isFinite(trajet)) throw new Error("Données de la cible ou du joueur incomplètes.");
+                var methodeInit = METHODE_FLOOD_DEFAUT; var st = document.createElement("style");
                 st.textContent = "#fz_btnSynchro,#fz_btnLancer{display:inline-block}#fz_btnLancer{float:right}"
                     + ".fz_btn{cursor:pointer;font-size:1.1em;padding:6px 20px;border:1px solid transparent;transition:box-shadow .5s ease-in-out}.fz_btn:hover{box-shadow:inset 0 0 10px 0 #aba}"
                     + ".fz_ok{color:#3c763d;background:#dff0d8;border-color:#94c58b}.fz_ko{color:#a94442;background:#f2dede;border-color:#d79a9a}.fz_info{color:#31708f;background:#d9edf7;border-color:#83bbd3}"
@@ -7763,27 +8077,76 @@
                 retour.style.textAlign = "center";
                 retour.innerHTML = 'Votre armée rentrera le <span id="fz_retourArmee" class="gras" style="font-weight:bold"></span> (RC : <span id="fz_retourArmeeRC" class="gras" style="font-weight:bold"></span>).';
                 wrapLancer.parentNode.insertBefore(retour, wrapLancer.nextSibling);
-                function majRetour(){ document.getElementById("fz_retourArmee").textContent = dateCourte(new Date(Date.now() + trajet * 1000), true); document.getElementById("fz_retourArmeeRC").textContent = dateRC(trajet); }
-                majRetour(); setInterval(majRetour, 1000);
-                var synchroEnCours = false;
-                function lancerSynchro(attente){
-                    if (synchroEnCours) return;
+                let enCours = false;
+                let synchroEnCours = false;
+                let controlesBloques = [];
+                function bloquer() {
+                    controlesBloques = [...new Set([btn, ...form.querySelectorAll("input, select, button, textarea"), ...document.querySelectorAll("#fz_prepaFlood input, #fz_prepaFlood select, #fz_prepaFlood button, #fz_btnSynchro button")])].map(el => [el, el.disabled]);
+                    controlesBloques.forEach(([el]) => { el.disabled = true; });
+                }
+                function debloquer() {
+                    controlesBloques.forEach(([el, disabled]) => { el.disabled = disabled; });
+                    controlesBloques = [];
+                }
+                form.addEventListener("submit", e => {
+                    if (enCours || synchroEnCours) e.preventDefault();
+                }, true);
+                const minuterie = setInterval(() => {
+                    if (!retour.isConnected) { clearInterval(minuterie); return; }
+                    majRetour();
+                }, 1000);
+                function majRetour() {
+                    retour.querySelector("#fz_retourArmee").textContent = dateCourte(new Date(Date.now() + trajet * 1000), true);
+                    retour.querySelector("#fz_retourArmeeRC").textContent = dateRC(trajet);
+                }
+                majRetour();
+                function lancerSynchro(attente) {
+                    if (synchroEnCours || enCours || nbAttaque <= 0 || !Number.isFinite(attente)) return;
                     synchroEnCours = true;
-                    var fs = form.querySelectorAll("fieldset")[1] || form;
-                    var p = document.createElement("p");
+                    bloquer();
+                    const panneau = form.querySelectorAll("fieldset")[1] || form;
+                    const p = document.createElement("p");
                     p.style.textAlign = "center";
                     p.innerHTML = "Synchronisation en cours, veuillez attendre : <span id='fz_decSync'></span>.";
-                    fs.appendChild(p);
-                    var reste = attente;
-                    (function tick(){
-                        document.getElementById("fz_decSync").textContent = dureeComplete(reste);
-                        if (reste-- > 0) setTimeout(tick, 1000);
-                    })();
-                    setTimeout(function(){ btn.click(); }, attente * 1000);
+                    panneau.appendChild(p);
+                    const fin = Date.now() + attente * 1000;
+                    const tick = () => {
+                        if (!p.isConnected || !form.isConnected) {
+                            synchroEnCours = false;
+                            debloquer();
+                            return;
+                        }
+                        const reste = fin - Date.now();
+                        p.querySelector("#fz_decSync").textContent = dureeComplete(Math.max(0, Math.ceil(reste / 1000)));
+                        if (reste > 0) setTimeout(tick, Math.min(1000, reste));
+                        else {
+                            synchroEnCours = false;
+                            debloquer();
+                            p.remove();
+                            if (form.isConnected && !btn.disabled) btn.click();
+                        }
+                    };
+                    tick();
                 }
-                document.getElementById("fz_synchro").addEventListener("click", function(e){ e.preventDefault(); lancerSynchro(attenteSynchro(trajet));
+                document.getElementById("fz_synchro").addEventListener("click", e => {
+                    e.preventDefault();
+                    if (enCours || synchroEnCours) return;
+                    lancerSynchro(attenteSynchro(trajet));
                 });
-                document.getElementById("fz_sonder").addEventListener("click", function(e){ e.preventDefault(); var premiere = true, lieu = document.getElementById("lieu"); if (lieu) lieu.value = 3; for (var i = 1; i < 15; i++){ var el = champUnite(i); if (el){ el.value = premiere ? UNITE_SONDE : 0; premiere = false; } } lancerSynchro(attenteSynchro(trajet)); });
+                document.getElementById("fz_sonder").addEventListener("click", e => {
+                    e.preventDefault();
+                    if (enCours || synchroEnCours || nbAttaque <= 0) return;
+                    const armee = lireArmee();
+                    if (armee.some(n => n === null) || Commun.somme(armee) < UNITE_SONDE) return;
+                    const lieu = document.getElementById("lieu");
+                    if (lieu) lieu.value = 3;
+                    const premiere = armee.findIndex(n => n >= UNITE_SONDE);
+                    ORDRE_POST.forEach((post, i) => {
+                        const el = champUnite(post);
+                        if (el) el.value = i === premiere ? UNITE_SONDE : 0;
+                    });
+                    lancerSynchro(attenteSynchro(trajet));
+                });
                 var opts = NOMS_METHODE.map(function(n, i){ return "<option value='" + i + "'" + (i == methodeInit ? " selected" : "") + ">" + n + "</option>"; }).join("");
                 var fs = document.createElement("fieldset");
                 fs.id = "fz_prepaFlood";
@@ -7811,58 +8174,222 @@
                 document.getElementById("fz_toggleFlood").addEventListener("click", function() { var ouvert = contenuFlood.style.display !== "none"; contenuFlood.style.display = ouvert ? "none" : ""; document.getElementById("fz_flecheFlood").textContent = ouvert ? "▶" : "▼"; });
                 document.getElementById("fz_nomCible").textContent = pseudoCible + " (" + dureeComplete(trajet) + ")";
                 var table = document.getElementById("fz_simulationFlood");
-                function nbLignesAttaque(){ return table.querySelectorAll("input[id^='fz_attaque']").length; }
-                function zebre(){ Array.prototype.forEach.call(table.rows, function(tr, i){ tr.classList.toggle("ligne_paire", i % 2 === 0); }); }
-                function avertir(txt){ var m = document.getElementById("fz_msgFlood"); m.textContent = txt; setTimeout(function(){ if (m.textContent === txt) m.textContent = ""; }, 3500); }
-                function val(id){ var el = document.getElementById(id); return el ? Math.max(0, nombre(el.value)) : 0; }
-                function methode(){ return document.getElementById("fz_methodeFlood").value; }
-                var etat = {floods: [], rep: []};
-                function ajouterAttaque(sansSimulation){ var n = nbLignesAttaque() + 1; if (n >= nbAttaque){ avertir("Votre vitesse d'attaque ne vous permet pas d'envoyer plus d'attaques"); return false; } var tr = table.insertRow(table.rows.length - 1); tr.innerHTML = "<td>Attaque " + n + " (<span id='fz_pourcent" + n + "'>0</span>%)</td>" + "<td><input type='number' min='0' step='1' inputmode='numeric' value='0' id='fz_attaque" + n + "'/></td>" + "<td><input type='checkbox' id='fz_suppAttaque" + n + "' name='fz_suppAttaque'/></td>" + "<td>" + formater(mienTdc) + "</td><td>" + formater(cible.terrain) + "</td>"; zebre(); document.getElementById("fz_attaque" + n).addEventListener("input", function(){ preparer(true); }); document.getElementById("fz_suppAttaque" + n).addEventListener("change", function(e){ Array.prototype.forEach.call(table.querySelectorAll("input[name='fz_suppAttaque']"), function(c){ if (c !== e.currentTarget) c.checked = false; }); preparer(false); }); if (sansSimulation !== true && (methode() == "2" || methode() == "3")) preparer(false); return true; }
-                function supprimerAttaque(){ var n = nbLignesAttaque(); if (n == 0){ avertir("Vous ne pouvez plus supprimer d'attaque"); return; } table.deleteRow(n + 2); zebre(); }
-                function preparer(recup){ var tdcAtt = val("fz_floodTDCA"), tdcCible = val("fz_floodTDCB"); if (!attaqueAutorisee(tdcAtt, tdcCible)) { etat.floods = []; etat.rep = []; avertir("Cible hors de portée"); return; } var m = methode(), attaques = [val("fz_floodAntiSonde")]; if (recup || m == "0"){ for (var i = 1; i < nbAttaque; i++) if (document.getElementById("fz_attaque" + i)) attaques.push(val("fz_attaque" + i)); } var coche = table.querySelector("input[name='fz_suppAttaque']:checked"); var indSupp = coche ? parseInt(coche.id.replace("fz_suppAttaque", ""), 10) : -1; var uniforme = val("fz_attaque1"); var reste = (m == "2" || m == "3") ? Math.min(nbLignesAttaque(), nbAttaque) : nbAttaque; armee = lireArmee(); var sim = simulerFlood(armee, tdcAtt, tdcCible, m, attaques, uniforme, reste, indSupp); etat.floods = sim; etat.rep = repartirFlood(armee, sim); var priseMax = Commun.priseMax(tdcCible), pct = 0; if (sim[0]){ priseMax = Math.min(sim[0], priseMax); pct = Math.round(priseMax * 100 / tdcCible); tdcAtt += priseMax; tdcCible -= priseMax; } document.getElementById("fz_pourcent0").textContent = pct; document.getElementById("fz_a0").textContent = formater(tdcAtt); document.getElementById("fz_b0").textContent = formater(tdcCible); for (var k = 1; k < sim.length; k++){ if (!document.getElementById("fz_attaque" + k) && !ajouterAttaque(true)) break; document.getElementById("fz_attaque" + k).value = sim[k]; pct = 0; if (attaqueAutorisee(tdcAtt, tdcCible)) { priseMax = Math.min(sim[k], Commun.priseMax(tdcCible)); pct = Math.round(priseMax * 100 / tdcCible); tdcAtt += priseMax; tdcCible -= priseMax; } document.getElementById("fz_pourcent" + k).textContent = pct; var tr = table.rows[k + 2]; tr.cells[3].textContent = formater(tdcAtt); tr.cells[4].textContent = formater(tdcCible); } while(nbLignesAttaque() > Math.max(0, sim.length - 1)) supprimerAttaque(); }
-                for (var i = 1; i < Math.min(4, nbAttaque); i++) ajouterAttaque();
-                if (methodeInit != 0) preparer(false);
-                document.getElementById("fz_methodeFlood").addEventListener("change", function(e){ preparer(false); var cache = e.currentTarget.value == "1" ? "none" : ""; document.getElementById("fz_ajouteAttaque").style.display = cache; document.getElementById("fz_supprimeAttaque").style.display = cache; });
-                if (methodeInit == 1){ document.getElementById("fz_ajouteAttaque").style.display = "none"; document.getElementById("fz_supprimeAttaque").style.display = "none"; }
-                ["fz_floodTDCA", "fz_floodTDCB", "fz_floodAntiSonde"].forEach(function(id){
-                    document.getElementById(id).addEventListener("input", function(){ preparer(false); });
-                });
-                document.getElementById("fz_ajouteAttaque").addEventListener("click", function(){ ajouterAttaque(); });
-                document.getElementById("fz_supprimeAttaque").addEventListener("click", supprimerAttaque);
-                var enCours = false;
-                document.getElementById("fz_lanceFlood").addEventListener("click", function(){
-                    if (enCours) return;
-                    preparer(true);
-                    if (!etat.floods.length){ avertir("Cible hors de portée : impossible de lancer le flood"); return; }
-                    enCours = true;
-                    var jetons = document.querySelectorAll("#t"), jeton = jetons[jetons.length - 1];
-                    function envoyer(i){
-                        if (i >= etat.floods.length){ location.reload(); return; }
-                        if (!etat.floods[i]){ envoyer(i + 1); return; }
-                        var p = new URLSearchParams();
-                        if (jeton) p.set(jeton.getAttribute("name"), jeton.getAttribute("value"));
-                        p.set("ChoixArmee", "1");
-                        p.set("lieu", "1");
-                        p.set("pseudoCible", pseudoCible);
-                        ORDRE_POST.forEach(function(post, j){ p.set("unite" + post, etat.rep[i][j]); });
-                        fetch(location.origin + "/ennemie.php?Attaquer=" + idCible, {
-                            method: "POST", credentials: "same-origin",
-                            headers: {"Content-Type": "application/x-www-form-urlencoded"}, body: p.toString()
-                        }).then(function(r){
-                            if (!r.ok) throw new Error('HTTP ' + r.status);
-                            return r.text();
-                        }).then(function(html){
-                            var doc = new DOMParser().parseFromString(html, "text/html"), cs = doc.querySelectorAll("center");
-                            var ok = cs.length && cs[cs.length - 1].textContent.indexOf("Vos troupes sont en marche") >= 0;
-                            table.rows[i + 2].classList.add(ok ? "fz_vert" : "fz_rouge");
-                        }).catch(function(){
-                            table.rows[i + 2].classList.add("fz_rouge");
-                        }).then(function(){ setTimeout(function(){ envoyer(i + 1); }, 1000); });
+                const champ = id => document.getElementById(id);
+                const nbLignesAttaque = () => table.querySelectorAll("input[id^='fz_attaque']").length;
+                const zebre = () => [...table.rows].forEach((tr, i) => tr.classList.toggle("ligne_paire", i % 2 === 0));
+                const message = (texte, erreur = false) => {
+                    champ("fz_msgFlood").textContent = texte;
+                    champ("fz_msgFlood").style.color = erreur ? "#a94442" : "";
+                };
+                function val(id) {
+                    const el = champ(id);
+                    if (!el) return 0;
+                    if (el.validity?.badInput) return null;
+                    return el.value.trim() ? Commun.entierTexte(el.value) : 0;
+                }
+                const methode = () => Number(champ("fz_methodeFlood").value);
+                let etat = null;
+                function placesRegulieres() {
+                    const anti = val("fz_floodAntiSonde");
+                    return Math.max(0, nbAttaque - (anti > 0 ? 1 : 0));
+                }
+                function ajouterAttaque(sansSimulation = false) {
+                    if (enCours || synchroEnCours) return false;
+                    const n = nbLignesAttaque() + 1;
+                    if (n > placesRegulieres()) {
+                        message("Aucune place d’attaque supplémentaire.", true);
+                        return false;
                     }
-                    envoyer(0);
+                    const tr = table.insertRow(table.rows.length - 1);
+                    tr.innerHTML = "<td>Attaque " + n + " (<span id='fz_pourcent" + n + "'>0</span>%)</td>" + "<td><input type='number' min='0' step='1' inputmode='numeric' value='0' id='fz_attaque" + n + "'/></td>" + "<td><input type='checkbox' id='fz_suppAttaque" + n + "' name='fz_suppAttaque'/></td>" + "<td>" + formater(mienTdc) + "</td><td>" + formater(cible.terrain) + "</td>";
+                    zebre();
+                    champ("fz_attaque" + n).addEventListener("input", () => preparer());
+                    champ("fz_suppAttaque" + n).addEventListener("change", e => {
+                        table.querySelectorAll("input[name='fz_suppAttaque']").forEach(c => { if (c !== e.currentTarget) c.checked = false; });
+                        preparer();
+                    });
+                    if (!sansSimulation) preparer();
+                    return true;
+                }
+                function supprimerAttaque(sansSimulation = false) {
+                    if (enCours || synchroEnCours) return;
+                    const n = nbLignesAttaque();
+                    if (!n) return;
+                    table.deleteRow(n + 2);
+                    zebre();
+                    if (!sansSimulation) preparer();
+                }
+                function actualiserMethode() {
+                    const cache = methode() === 1 ? "none" : "";
+                    champ("fz_ajouteAttaque").style.display = cache;
+                    champ("fz_supprimeAttaque").style.display = cache;
+                }
+                function preparer() {
+                    if (enCours || synchroEnCours) return false;
+                    etat = null;
+                    champ("fz_lanceFlood").disabled = true;
+                    let a = val("fz_floodTDCA"), b = val("fz_floodTDCB");
+                    const anti = val("fz_floodAntiSonde");
+                    const m = methode();
+                    const armee = lireArmee();
+                    if ([a, b, anti, ...armee].some(n => n === null) || !a || !b || !Number.isSafeInteger(Commun.somme(armee))) {
+                        message("Saisissez des nombres entiers valides.", true);
+                        return false;
+                    }
+                    if (!nbAttaque || !attaqueAutorisee(a, b)) {
+                        message(nbAttaque ? "Cible hors de portée." : "Aucune place d’attaque disponible.", true);
+                        return false;
+                    }
+                    const places = Math.max(0, nbAttaque - (Math.min(anti, Commun.somme(armee)) > 0 ? 1 : 0));
+                    while (nbLignesAttaque() > places) supprimerAttaque(true);
+                    const nombreLignes = nbLignesAttaque();
+                    const attaques = [anti, ...Array.from({length: nombreLignes}, (_, i) => val("fz_attaque" + (i + 1)))];
+                    if (attaques.some(n => n === null)) {
+                        message("Saisissez des effectifs entiers valides.", true);
+                        return false;
+                    }
+                    const coche = table.querySelector("input[name='fz_suppAttaque']:checked");
+                    const indSupp = coche ? Number(coche.id.replace("fz_suppAttaque", "")) : -1;
+                    const uniforme = attaques[1] ?? 0;
+                    const reste = m === 2 || m === 3 ? Math.min(nbAttaque, nombreLignes + (anti > 0 ? 1 : 0)) : nbAttaque;
+                    const sim = simulerFlood(armee, a, b, m, attaques, uniforme, reste, indSupp);
+                    const nombreVoulu = m === 1 ? sim.length - 1 : Math.max(nombreLignes, sim.length - 1);
+                    while (nbLignesAttaque() > nombreVoulu) supprimerAttaque(true);
+                    champ("fz_floodAntiSonde").value = sim[0] ?? 0;
+                    while (nbLignesAttaque() < nombreVoulu) {
+                        if (!ajouterAttaque(true)) {
+                            message("Impossible d’afficher toutes les attaques : lancement bloqué.", true);
+                            return false;
+                        }
+                    }
+                    const affichage = [sim[0] ?? 0, ...Array.from({length: nbLignesAttaque()}, (_, i) => sim[i + 1] ?? 0)];
+                    let total = 0;
+                    for (const [i, n] of affichage.entries()) {
+                        const prise = n ? Math.min(n, Commun.priseMax(b)) : 0;
+                        const pct = Math.round(prise * 100 / b);
+                        a += prise;
+                        b -= prise;
+                        champ("fz_pourcent" + i).textContent = pct;
+                        if (i === 0) {
+                            champ("fz_a0").textContent = formater(a);
+                            champ("fz_b0").textContent = formater(b);
+                        } else {
+                            champ("fz_attaque" + i).value = n;
+                            table.rows[i + 2].cells[3].textContent = formater(a);
+                            table.rows[i + 2].cells[4].textContent = formater(b);
+                        }
+                        if (n) total++;
+                    }
+                    if (!total || total > nbAttaque) {
+                        message(total ? "Nombre d’attaques trop élevé." : "Aucune attaque à lancer.", true);
+                        return false;
+                    }
+                    try {
+                        etat = {floods: affichage, rep: CalculFlood.verifierPlan(armee, affichage, val("fz_floodTDCA"), val("fz_floodTDCB"), nbAttaque)};
+                        champ("fz_lanceFlood").disabled = false;
+                        message(anti !== affichage[0] ? "Antisonde ajustée aux effectifs disponibles." : "");
+                        return true;
+                    } catch (e) {
+                        message(e.message, true);
+                        return false;
+                    }
+                }
+                for (let i = 0; i < Math.min(3, placesRegulieres()); i++) ajouterAttaque(true);
+                preparer();
+                actualiserMethode();
+                champ("fz_methodeFlood").addEventListener("change", () => {
+                    if (methode() !== 1 && !nbLignesAttaque()) ajouterAttaque(true);
+                    preparer();
+                    actualiserMethode();
+                });
+                ["fz_floodTDCA", "fz_floodTDCB", "fz_floodAntiSonde"].forEach(id => champ(id).addEventListener("input", preparer));
+                ORDRE_POST.forEach(post => champUnite(post)?.addEventListener("input", preparer));
+                champ("fz_ajouteAttaque").addEventListener("click", () => ajouterAttaque());
+                champ("fz_supprimeAttaque").addEventListener("click", () => supprimerAttaque());
+                const url = location.origin + "/ennemie.php?Attaquer=" + idCible;
+                champ("fz_lanceFlood").addEventListener("click", async () => {
+                    if (enCours || synchroEnCours || !etat) return;
+                    let plan;
+                    try {
+                        const floods = [val("fz_floodAntiSonde"), ...Array.from({length: nbLignesAttaque()}, (_, i) => val("fz_attaque" + (i + 1)))];
+                        const rep = CalculFlood.verifierPlan(lireArmee(), floods, val("fz_floodTDCA"), val("fz_floodTDCB"), nbAttaque);
+                        plan = Object.freeze(floods.flatMap((n, i) => n > 0 ? [Object.freeze({ligne: table.rows[i + 2], unites: Object.freeze(rep[i].slice())})] : []));
+                    } catch (e) {
+                        message(e.message + " Modifiez la simulation avant de lancer.", true);
+                        return;
+                    }
+                    const jeton = Multiflood.lireJeton(document, pseudoCible);
+                    if (!jeton) {
+                        message("Jeton ou formulaire introuvable. Actualisez la page.", true);
+                        return;
+                    }
+                    enCours = true;
+                    bloquer();
+                    const resultat = await Multiflood.envoyerPlan(plan, url, pseudoCible, jeton, {
+                        avant(i) {
+                            if (!form.isConnected || !table.isConnected) throw new Error("Formulaire modifié.");
+                            message("Envoi " + (i + 1) + "/" + plan.length + "…");
+                        },
+                        confirme(i) { plan[i].ligne.classList.add("fz_vert"); }
+                    });
+                    if (resultat.erreur) {
+                        if (resultat.incertain) plan[resultat.confirmes]?.ligne.classList.add("fz_rouge");
+                        message(resultat.confirmes + "/" + plan.length + " attaques confirmées. " + resultat.erreur.message + " Aucun nouvel envoi. Vérifiez les attaques en cours puis actualisez la page.", true);
+                        console.error("[Fzzz] Multiflood", resultat.erreur);
+                    } else {
+                        message(resultat.confirmes + "/" + plan.length + " attaques confirmées. Actualisation…");
+                        location.reload();
+                    }
                 });
             }
             pageAttaquer();
+        }
+        static lireJeton(doc, pseudoCible) {
+            const formulaire = doc.querySelector("#formulaireChoixArmee");
+            if (!formulaire || formulaire.querySelector("input[name=pseudoCible]")?.value.trim().toLowerCase() !== pseudoCible.trim().toLowerCase()) return null;
+            const jeton = formulaire.querySelector("#t") || [...doc.querySelectorAll("#t")].at(-1);
+            const nom = jeton?.getAttribute("name");
+            const valeur = jeton?.value || jeton?.getAttribute("value");
+            return nom && valeur ? {nom, valeur} : null;
+        }
+        static async documentReponse(url, options) {
+            const controleur = new AbortController();
+            const delai = setTimeout(() => controleur.abort(), 15000);
+            try {
+                const r = await fetch(url, {...options, credentials: "same-origin", cache: "no-store", signal: controleur.signal});
+                if (!r.ok) throw new Error("HTTP " + r.status);
+                return new DOMParser().parseFromString(await r.text(), "text/html");
+            } finally {
+                clearTimeout(delai);
+            }
+        }
+        static async envoyerPlan(plan, url, pseudoCible, jeton, actions = {}) {
+            let confirmes = 0, incertain = false;
+            try {
+                for (const [i, attaque] of plan.entries()) {
+                    actions.avant?.(i);
+                    if (!jeton) jeton = this.lireJeton(await this.documentReponse(url, {method: "GET"}), pseudoCible);
+                    if (!jeton) throw new Error("Jeton suivant indisponible.");
+                    const p = new URLSearchParams();
+                    p.set(jeton.nom, jeton.valeur);
+                    p.set("ChoixArmee", "1");
+                    p.set("lieu", "1");
+                    p.set("pseudoCible", pseudoCible);
+                    Commun.ORDRE_POST.forEach((post, j) => p.set("unite" + post, attaque.unites[j]));
+                    incertain = true;
+                    const doc = await this.documentReponse(url, {method: "POST", headers: {"Content-Type": "application/x-www-form-urlencoded"}, body: p.toString()});
+                    const centres = [...doc.querySelectorAll("center")];
+                    if (!centres.at(-1)?.textContent.includes("Vos troupes sont en marche")) throw new Error("Envoi non confirmé par le jeu.");
+                    incertain = false;
+                    confirmes++;
+                    actions.confirme?.(i);
+                    jeton = this.lireJeton(doc, pseudoCible);
+                    if (confirmes < plan.length) await new Promise(resolve => setTimeout(resolve, 1000));
+                }
+                return {confirmes, incertain, erreur: null};
+            } catch (e) {
+                return {confirmes, incertain, erreur: e instanceof Error ? e : new Error(String(e))};
+            }
         }
     }
 
@@ -8189,7 +8716,7 @@
             message.href = '#';
             message.textContent = 'Envoyer un message';
             const floods = document.createElement('a');
-            message.href = '/messagerie.php?defaut=Ecrire&destinataire=' + encodeURIComponent(pseudo);
+            message.href = PageMessagerie.lienEcriture(pseudo);
             floods.textContent = 'Floods opti';
             floods.onclick = event => {
                 event.preventDefault();
@@ -8234,21 +8761,41 @@
             if (location.hostname === 's1.fourmizzz.fr') Routeur.initialiser(this, () => this.reprendreBrouillon());
             if (typeof AnalyseChasse !== 'undefined') Routeur.initialiser(AnalyseChasse);
         }
-        static ouvrirMessage(joueur, message, statut) {
+        static clePseudo(pseudo) {
+            return typeof pseudo === 'string' ? pseudo.trim().toLowerCase() : '';
+        }
+        static normaliserDestinataires(destinataires) {
+            const liste = Array.isArray(destinataires) ? destinataires : [destinataires];
+            const uniques = new Map();
+            for (const destinataire of liste) {
+                const pseudo = typeof destinataire === 'string' ? destinataire.trim() : destinataire?.pseudo?.trim();
+                const cle = this.clePseudo(pseudo);
+                if (!cle) throw new Error('Destinataire invalide.');
+                if (!uniques.has(cle)) uniques.set(cle, pseudo);
+            }
+            if (!uniques.size) throw new Error('Aucun destinataire.');
+            return [...uniques.values()];
+        }
+        static lienEcriture(destinataires) {
+            const liste = this.normaliserDestinataires(destinataires);
+            return '/messagerie.php?defaut=Ecrire' + (liste.length === 1 ? '&destinataire=' + encodeURIComponent(liste[0]) : '');
+        }
+        static ouvrirMessage(destinataires, message, statut, objet = message ? 'Floods' : '') {
             if (this.messageEnCours) return;
             try {
+                const liste = this.normaliserDestinataires(destinataires);
                 sessionStorage.setItem(this.BROUILLON, JSON.stringify({
-                    pseudo: joueur.pseudo,
-                    objet: message ? 'Floods' : '',
-                    texte: message || '',
+                    destinataires: liste,
+                    objet: String(objet ?? ''),
+                    texte: String(message ?? ''),
                     date: Date.now()
                 }));
                 this.messageEnCours = true;
-                statut.textContent = 'Ouverture de la messagerie…';
-                location.assign('/messagerie.php?defaut=Ecrire&destinataire=' + encodeURIComponent(joueur.pseudo));
+                if (statut) statut.textContent = 'Ouverture de la messagerie…';
+                location.assign(this.lienEcriture(liste));
             } catch (e) {
                 this.messageEnCours = false;
-                statut.textContent = 'Messagerie indisponible. Copiez le message ou ouvrez-la manuellement.';
+                if (statut) statut.textContent = 'Messagerie indisponible : ' + e.message;
             }
         }
         static attendre(condition, delai = 6000) {
@@ -8268,76 +8815,137 @@
                 verifier();
             });
         }
-        static memePseudo(a, b) {
-            return typeof a === 'string' && a.trim().toLowerCase() === b.trim().toLowerCase();
+        static lireDestinataires() {
+            return [...document.querySelectorAll('#destinataires_valides .pseudo_destinataire_valide')].map(el => this.clePseudo(el.textContent));
+        }
+        static destinatairesConformes(pseudos) {
+            const attendus = new Set(pseudos.map(p => this.clePseudo(p)));
+            const presents = this.lireDestinataires();
+            return presents.length === attendus.size && new Set(presents).size === attendus.size && presents.every(p => attendus.has(p));
+        }
+        static async retirerAutres(pseudos) {
+            const conserver = new Set(pseudos.map(p => this.clePseudo(p)));
+            for (const d of document.querySelectorAll('#destinataires_valides .destinataire_valide')) {
+                const cle = this.clePseudo(d.querySelector('.pseudo_destinataire_valide')?.textContent);
+                if (!conserver.has(cle)) d.querySelector('.retirer_dest')?.click();
+            }
+            if (!await this.attendre(() => this.lireDestinataires().every(p => conserver.has(p)), 3000)) throw new Error('Impossible de retirer les autres destinataires.');
         }
         static suggestionsExactes(jq, instance, pseudo) {
-            if (!instance.menu?.element?.is(':visible')) return [];
-            return Array.from(instance.menu.element.find('li')).filter(el => {
+            const menu = instance?.menu?.element;
+            if (!menu?.is(':visible')) return [];
+            const cle = this.clePseudo(pseudo);
+            return Array.from(menu.find('li')).filter(el => {
                 const item = jq.data(el, 'ui-autocomplete-item') || jq.data(el, 'item.autocomplete');
                 const valeur = item?.value ?? item?.label ?? el.textContent;
-                return this.memePseudo(valeur, pseudo);
+                return this.clePseudo(valeur) === cle;
             });
         }
-        static async ajouterDestinataire(pseudo) {
-            const cle = pseudo.trim().toLowerCase();
-            const estValide = () => Array.from(document.querySelectorAll('#destinataires_valides .pseudo_destinataire_valide'))
-                .some(el => el.textContent.trim().toLowerCase() === cle);
-            if (estValide()) return true;
-            const input = document.getElementById('destinataire');
+        static async ajouterDestinataire(pseudo, input) {
+            const cle = this.clePseudo(pseudo);
+            if (this.lireDestinataires().includes(cle)) return true;
             const jq = typeof unsafeWindow !== 'undefined' ? unsafeWindow.jQuery : window.jQuery;
-            if (!input || typeof jq !== 'function') return false;
+            if (!input?.isConnected || typeof jq !== 'function') return false;
+            const saisie = jq(input);
+            if (typeof saisie.autocomplete !== 'function') return false;
+            let instance = saisie.data('ui-autocomplete') || saisie.data('autocomplete');
+            if (!instance) {
+                try { instance = saisie.autocomplete('instance'); } catch (e) {}
+            }
+            if (!instance) return false;
+            input.focus();
             input.value = pseudo;
-            jq(input).triggerHandler('focus');
-            jq(input).triggerHandler('blur');
-            jq(input).triggerHandler('focusout');
-            return !!await this.attendre(estValide, 2500);
+            saisie.autocomplete('search', pseudo);
+            const suggestion = await this.attendre(() => {
+                const exactes = this.suggestionsExactes(jq, instance, pseudo);
+                return exactes.length === 1 ? exactes[0] : null;
+            }, 5000);
+            if (!suggestion) return false;
+            const item = suggestion.querySelector('.ui-menu-item-wrapper, a') || suggestion;
+            const exactes = this.suggestionsExactes(jq, instance, pseudo);
+            if (exactes.length !== 1 || exactes[0] !== suggestion || !suggestion.isConnected) return false;
+            jq(item).trigger('mouseenter').trigger('click');
+            return !!await this.attendre(() => this.lireDestinataires().includes(cle), 3000);
+        }
+        static champsEcriture() {
+            const objet = document.getElementById('objet');
+            const message = document.getElementById('message_envoi');
+            const destinataire = document.getElementById('destinataire');
+            const liste = document.getElementById('destinataires_valides');
+            if (!objet?.getClientRects().length || !message?.getClientRects().length || !destinataire || !liste) return null;
+            return {objet, message, destinataire, liste};
+        }
+        static viderChamps(champs) {
+            champs.destinataire.value = '';
+            for (const id of ['menu_amis', 'menu_groupes_amis']) {
+                const menu = document.getElementById(id);
+                if (menu) menu.value = '';
+            }
+            const separer = document.getElementById('separer_conversations');
+            if (separer) separer.checked = false;
+            champs.objet.value = '';
+            champs.message.value = '';
+        }
+        static afficherErreur(message) {
+            let statut = document.getElementById('fz-messagerie-statut');
+            if (!statut) {
+                statut = document.createElement('p');
+                statut.id = 'fz-messagerie-statut';
+                statut.setAttribute('role', 'alert');
+                statut.style.cssText = 'color:#a94442;font-weight:bold';
+                const objet = document.getElementById('objet');
+                if (objet) objet.insertAdjacentElement('beforebegin', statut);
+                else (document.getElementById('centre') || document.body).prepend(statut);
+            }
+            statut.textContent = message;
         }
         static async reprendreBrouillon() {
             if (this.brouillonEnCours) return;
             this.brouillonEnCours = true;
             try {
                 const brouillon = JSON.parse(sessionStorage.getItem(this.BROUILLON));
-                if (!brouillon?.pseudo || typeof brouillon.texte !== 'string') return;
+                if (!brouillon || typeof brouillon.texte !== 'string') return;
                 if (!Number.isFinite(brouillon.date) || Math.abs(Date.now() - brouillon.date) > 1800000) {
                     sessionStorage.removeItem(this.BROUILLON);
                     return;
                 }
-                const champs = await this.attendre(() => {
-                    const objet = document.querySelector('#objet');
-                    const message = document.querySelector('#message_envoi');
-                    const destinataires = [...document.querySelectorAll('#destinataires_valides .pseudo_destinataire_valide')];
-                    if (objet?.getClientRects().length && message?.getClientRects().length && destinataires.some(d => this.memePseudo(d.textContent, brouillon.pseudo))) {
-                        return {objet, message};
+                const liste = this.normaliserDestinataires(brouillon.destinataires ?? brouillon.pseudo);
+                const params = new URLSearchParams(location.search);
+                if (params.get('defaut')?.toLowerCase() !== 'ecrire') return;
+                const individuel = liste.length === 1;
+                if (individuel ? this.clePseudo(params.get('destinataire')) !== this.clePseudo(liste[0]) : params.has('destinataire')) return;
+                const champs = await this.attendre(() => this.champsEcriture(), 10000);
+                if (!champs) throw new Error('Formulaire introuvable.');
+                if (individuel) {
+                    if (!await this.attendre(() => this.lireDestinataires().includes(this.clePseudo(liste[0])), 10000)) throw new Error('Destinataire non validé par le lien direct.');
+                    await this.retirerAutres(liste);
+                    this.viderChamps(champs);
+                } else {
+                    await this.retirerAutres([]);
+                    this.viderChamps(champs);
+                    for (const pseudo of liste) {
+                        if (!champs.destinataire.isConnected || !await this.ajouterDestinataire(pseudo, champs.destinataire)) throw new Error('Destinataire non validé par l’autocomplétion : ' + pseudo);
                     }
-                    return null;
-                }, 10000);
-                if (!champs) throw new Error('Formulaire ou destinataire introuvable.');
-                for (const d of document.querySelectorAll('#destinataires_valides .destinataire_valide')) {
-                    if (!this.memePseudo(d.querySelector('.pseudo_destinataire_valide')?.textContent, brouillon.pseudo)) {
-                        d.querySelector('.retirer_dest')?.click();
-                    }
+                    champs.destinataire.value = '';
                 }
-                const valide = await this.attendre(() => {
-                    const liste = document.querySelectorAll('#destinataires_valides .pseudo_destinataire_valide');
-                    return liste.length === 1 && this.memePseudo(liste[0].textContent, brouillon.pseudo);
-                }, 3000);
-                if (!valide) throw new Error('Destinataire incorrect.');
-                document.getElementById('destinataire').value = '';
-                document.getElementById('menu_amis').value = '';
-                document.getElementById('menu_groupes_amis').value = '';
-                document.getElementById('separer_conversations').checked = false;
-                champs.objet.value = '';
-                champs.message.value = '';
-                champs.objet.value = brouillon.objet || 'Floods';
+                if (!this.destinatairesConformes(liste)) throw new Error('Destinataires incorrects ou incomplets.');
+                if (!Object.values(champs).every(el => el.isConnected)) throw new Error('Formulaire modifié.');
+                champs.objet.value = typeof brouillon.objet === 'string' ? brouillon.objet : 'Floods';
                 champs.message.value = brouillon.texte;
                 for (const champ of [champs.objet, champs.message]) {
                     champ.dispatchEvent(new Event('input', {bubbles: true}));
                     champ.dispatchEvent(new Event('change', {bubbles: true}));
                 }
+                if (!this.destinatairesConformes(liste)) {
+                    champs.objet.value = '';
+                    champs.message.value = '';
+                    throw new Error('Destinataires modifiés pendant le préremplissage.');
+                }
                 sessionStorage.removeItem(this.BROUILLON);
+                document.getElementById('fz-messagerie-statut')?.remove();
                 champs.message.focus();
             } catch (e) {
+                this.afficherErreur('Brouillon : ' + e.message + ' Vérifiez la messagerie puis actualisez la page pour réessayer.');
                 console.error('[Fzzz] Messagerie :', e);
             } finally {
                 this.brouillonEnCours = false;
@@ -8349,7 +8957,6 @@
         static ID_SUJET = '404937';
         static SEUIL_MIGRATION = 0.6;
         static JOURS_PRIORITE = 14;
-        static UNITES = { k: 1e3, m: 1e6, g: 1e9, t: 1e12 };
 
         static signature(e) {
             return `${this.cle(e)}|${e.quantite}`;
@@ -8412,13 +9019,9 @@
         }
 
         static nombre(texte) {
-            const s = String(texte || '').replace(/[\u00a0\u202f]/g, ' ').trim();
-            const m = s.match(/^(\d+(?:[.,]\d+)?)\s*([kmgt])$/i);
-            const n = m ? Math.round(Number(m[1].replace(',', '.')) * this.UNITES[m[2].toLowerCase()])
-                : /^(?:\d+|\d{1,3}(?:[ .]\d{3})+)$/.test(s) ? Number(s.replace(/[ .]/g, '')) : NaN;
-            return Number.isSafeInteger(n) && n > 0 ? n : null;
+            const n = Commun.terrain(texte);
+            return n > 0 ? n : null;
         }
-
         static formaterNombre(n) {
             return n.toLocaleString('fr-FR').replace(/[\u202f\u00a0]/g, ' ');
         }
@@ -8700,8 +9303,6 @@
         static ID_BOUTON = 'fz_boutonChaineTdc';
         static init() {
             if (location.hostname !== 's1.fourmizzz.fr' || !Commun.pseudo) return;
-            Boutons.initialiser();
-            this.rendreBouton();
             return this.reprendre();
         }
 
@@ -8716,45 +9317,17 @@
             }) || null;
         }
 
-        static rendreBouton() {
+        static ouvrir() {
+            if (!this.actif || this.enCours) return;
             const forum = document.getElementById('forum');
-            const existant = document.getElementById(this.ID_BOUTON);
-            const menu = document.getElementById('menuAlliance');
-            const chasseurs = document.getElementById('fz_boutonChasseurs');
-            const ancre = chasseurs?.parentElement?.parentElement === menu ? chasseurs : null;
-            const modele = ancre || (typeof Configuration !== 'undefined' ? menu?.querySelector('a.boutonMembres, a[href="alliance.php?Membres"]') : null);
-            const valide = this.actif && Commun.pseudo && location.hostname === 's1.fourmizzz.fr'
-                && location.pathname.toLowerCase() === '/alliance.php'
-                && this.repondre(forum) && forum.querySelector('.messageForum')
-                && menu && modele;
-            if (!valide) {
-                existant?.closest('li')?.remove();
-                return;
-            }
-            let lien = existant;
-            if (!lien) {
-                lien = document.createElement('a');
-                lien.id = this.ID_BOUTON;
-                lien.href = '#';
-                lien.className = modele.className;
-                lien.title = 'Mettre à jour le récapitulatif de la chaîne TdC';
-                lien.append(Boutons.icone(this.ID_BOUTON, modele), document.createTextNode('Chaîne TdC'));
-                lien.addEventListener('click', event => {
-                    event.preventDefault();
-                    this.demarrer();
-                });
-                const li = document.createElement('li');
-                li.append(lien);
-            }
-            if (ancre) {
-                if (ancre.parentElement.nextElementSibling !== lien.parentElement) {
-                    ancre.parentElement.after(lien.parentElement);
-                }
-            } else if (lien.parentElement.parentElement !== menu) {
-                menu.append(lien.parentElement);
+            if (this.repondre(forum) && forum.querySelector('.messageForum')) {
+                this.demarrer();
+            } else if (location.pathname.toLowerCase() === '/alliance.php' && location.search === '?forum_menu' && typeof window.xajax_callGetTopic === 'function') {
+                window.xajax_callGetTopic(Number(ChaineTdc.ID_SUJET));
+            } else {
+                location.assign('/alliance.php?forum_menu');
             }
         }
-
         static demarrer() {
             if (!this.actif || this.enCours || (typeof ExportChasses !== 'undefined' && ExportChasses.exportEnCours) || !this.repondre(document.getElementById('forum'))) return;
             if (document.getElementById('message')) {
@@ -8806,7 +9379,6 @@
                 alert(`Chaîne TdC : ${e.message || e}`);
             } finally {
                 this.enCours = false;
-                this.rendreBouton();
             }
         }
 
@@ -8878,7 +9450,6 @@
                 alert(`Chaîne TdC : ${e.message || e}`);
             } finally {
                 this.enCours = false;
-                this.rendreBouton();
             }
         }
     }
@@ -8896,7 +9467,6 @@
             this.rendre();
         }
         static rendre() {
-            ChaineTdcForum.rendreBouton();
             this.ajouterBoutonPremierPost();
         }
         static ajouterBoutonPremierPost() {
@@ -8947,10 +9517,6 @@
     }
 
     class Chasseurs {
-        static installerAcces() {
-            if (location.hostname !== 's1.fourmizzz.fr' || !Commun.pseudo) return;
-            Boutons.ajouter('fz_boutonChasseurs', 'Chasseurs', null, 'alliance.php?Membres#chasseurs');
-        }
         static init() {
             if (location.hostname !== 's1.fourmizzz.fr') return;
             const COULEUR_ROUGE = "rgba(220, 60, 60, 0.45)";
@@ -8959,7 +9525,6 @@
             const classer = AnalyseChasseurs.classer.bind(AnalyseChasseurs);
             const MOI = Commun.pseudo;
             if (!MOI) return;
-            const nombre = Commun.nombre;
             if (this.initialisee) return;
             this.initialisee = true;
             function actif (){ return TOUJOURS || location.hash === "#chasseurs"; }
@@ -8971,17 +9536,15 @@
                 var tdc = document.getElementById("quantite_tdc");
                 if (!table || !tdc) return;
                 if (Commun.comptePlus) return;
-                var mien = nombre(tdc.textContent);
+                var mien = Commun.terrain(tdc.textContent);
                 if (!mien) return;
-                for (const {tr, lien: a, cellule: tdPseudo} of DonneesAlliance.lignes(table, "a[href^='Membre.php?Pseudo=']")) {
-                    if (tr.getAttribute("data-fz-epees")) continue;
-                    var i = tdPseudo.cellIndex;
-                    var tdDef = tr.cells[i + 1], tdTer = tr.cells[i + 2], tdAtt = tr.cells[i + 3];
-                    if (!tdDef || !tdTer || !tdAtt) continue;
+                for (const {tr, pseudo, cellule, celluleTerrain, tdc: t} of DonneesAlliance.lignesTerrains(table)) {
+                    if (tr.getAttribute("data-fz-epees") || !celluleTerrain || !t) continue;
+                    const i = celluleTerrain.cellIndex;
+                    const tdDef = tr.cells[i - 1], tdAtt = tr.cells[i + 1];
+                    if (!tdDef || !tdAtt || tdDef === cellule || tdDef.textContent.trim() || tdAtt.textContent.trim()) continue;
                     tr.setAttribute("data-fz-epees", "1");
-                    if (a.textContent.trim().toLowerCase() == MOI.toLowerCase()) continue;
-                    var t = nombre(tdTer.textContent);
-                    if (!t) continue;
+                    if (pseudo.toLowerCase() === MOI.toLowerCase()) continue;
                     if (Commun.attaqueAutorisee(mien, t) && !tdAtt.querySelector("img")) tdAtt.innerHTML = IMG_ATT;
                     if (Commun.attaqueAutorisee(t, mien) && !tdDef.querySelector("img")) tdDef.innerHTML = IMG_DEF;
                 }
@@ -8998,8 +9561,8 @@
                 var table = document.getElementById("tabMembresAlliance");
                 if (!table) return;
                 const c = classement ??= classer(donnees, MOI);
-                for (const {tr, lien: a, cellule: cellulePseudo} of DonneesAlliance.lignes(table, "a[href^='Membre.php?Pseudo=']")) {
-                    var p = a.textContent.trim().toLowerCase();
+                for (const {tr, lien: a, cellule: cellulePseudo, pseudo} of DonneesAlliance.lignes(table)) {
+                    var p = pseudo.toLowerCase();
                     if (cellulePseudo) {
                         var etiquette = cellulePseudo.querySelector(".fz_rangChasseurs");
                         var numero = c.rangs[p];
@@ -11160,7 +11723,6 @@
             const page = this.page;
             if (page === '/membre.php') this.initialiser(PageMembre);
             for (const module of [MenuAnalyses, AnalyseRC, BilanTdC]) this.initialiser(module);
-            this.initialiser(Chasseurs, () => Chasseurs.installerAcces());
             if (page === '/alliance.php') this.initialiser(PageForum);
             if (page === '/armee.php') this.initialiser(PageArmee, () => PageArmee.init(), false);
             if (page === '/laboratoire.php') this.initialiser(PageLaboratoire);
@@ -11171,6 +11733,7 @@
             if (page === '/ressources.php' && typeof PageRessources !== 'undefined') this.initialiser(PageRessources);
             if (page === '/commerce.php') this.initialiser(PageConvoi);
             this.initialiser(Horloge);
+            Boutons.installerAcces();
         }
     }
 
