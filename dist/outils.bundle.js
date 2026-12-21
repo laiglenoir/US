@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Fourmizzz - Outils unifiés
 // @namespace    fourmizzz-outils-reunis
-// @version      2.3.1
+// @version      2.3.2
 // @author       darkfourmis & laiglenoir
 // ==/UserScript==
 
@@ -792,9 +792,10 @@
         static creerHorloge() {
             this.clock = document.createElement('div');
             this.clock.id = this.ID;
-            this.clock.style.cssText = 'display:inline-flex;align-items:center;position:fixed;box-sizing:border-box;border:1px solid #A8945A;border-radius:8px;background:#E2D19A;color:#000;box-shadow:none;user-select:none;white-space:nowrap;z-index:' + this.Z_HORLOGE;
+            this.clock.style.cssText = 'display:inline-flex;align-items:center;position:fixed;box-sizing:border-box;border:1px solid #77795f;border-radius:6px;background:#34362a;color:#fff;box-shadow:0 1px 3px #0005;user-select:none;white-space:nowrap;z-index:' + this.Z_HORLOGE;
             this.clock.innerHTML = `<span id="fz-horloge-heure" style="font-variant-numeric:tabular-nums"></span><button type="button" aria-label="Paramètres de l’horloge" title="Paramètres de l’horloge" aria-expanded="false" aria-controls="${this.ID_PARAMETRES}" style="display:inline-flex;align-items:center;justify-content:center;padding:0;border:1px solid #A8945A;border-radius:8px;background:rgba(255,255,255,.55);color:#000;cursor:pointer;flex:none"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" style="display:block;pointer-events:none"><path d="M10 2h4v2.35c.78.18 1.51.49 2.16.9l1.66-1.66 2.83 2.83-1.66 1.66c.41.65.72 1.38.9 2.16H22v4h-2.35c-.18.78-.49 1.51-.9 2.16l1.66 1.66-2.83 2.83-1.66-1.66c-.65.41-1.38.72-2.16.9V22h-4v-2.35c-.78-.18-1.51-.49-2.16-.9l-1.66 1.66-2.83-2.83 1.66-1.66a7.96 7.96 0 0 1-.9-2.16H2v-4h2.35c.18-.78.49-1.51.9-2.16L3.69 5.68l2.83-2.83 1.66 1.66c.65-.41 1.38-.72 2.16-.9V2z"/><circle cx="12" cy="12" r="3.3" fill="#dfc28a"/></svg></button>`;
             this.heure = this.clock.querySelector('span');
+            this.heure.style.cssText = 'font:inherit;color:#fff;font-variant-numeric:tabular-nums;letter-spacing:0.4px';
             this.engrenage = this.clock.querySelector('button');
             this.engrenage.addEventListener('click', event => {
                 event.preventDefault();
@@ -880,7 +881,7 @@
             this.clock.style.height = haut + 'px';
             this.clock.style.padding = '0 ' + Math.round(t * 10 / 18) + 'px';
             this.clock.style.gap = Math.max(4, Math.round(t * 8 / 18)) + 'px';
-            this.clock.style.font = 'bold ' + t + 'px/' + (haut - 2) + 'px Verdana,Tahoma,sans-serif';
+            this.clock.style.font = '700 ' + t + 'px/' + (haut - 2) + 'px Consolas,Menlo,monospace';
             this.engrenage.style.width = this.engrenage.style.height = gear + 'px';
             const svg = this.engrenage.querySelector('svg');
             const d = String(Math.max(12, Math.round(gear * 16 / 22)));
@@ -917,7 +918,7 @@
             let top = 44, right = 10;
             const rect = menu?.getBoundingClientRect();
             if (rect?.width > 0 && rect.height > 0 && rect.bottom > 0) {
-                top = Math.round(rect.bottom + 4);
+                top = Math.round(rect.bottom + 2);
                 right = Math.max(8, Math.round(largeur - rect.right));
             }
             const rc = centre?.getBoundingClientRect();
