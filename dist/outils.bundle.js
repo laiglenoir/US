@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Fourmizzz - Outils unifiés
 // @namespace    fourmizzz-outils-reunis
-// @version      2.3.0
+// @version      2.3.1
 // @author       darkfourmis & laiglenoir
 // ==/UserScript==
 
@@ -592,12 +592,12 @@
                 ${menu} { display:flex!important; flex-direction:row!important; flex-wrap:nowrap!important; align-items:stretch!important; overflow:visible!important; }
                 ${menu} > li { flex:1 1 0px!important; min-width:0!important; max-width:none!important; box-sizing:border-box!important; }
                 ${menu} > li > a { box-sizing:border-box; min-width:0; max-width:100%; }
-                ${menu} > li.fz-menu-outils-parent { position:relative!important; overflow:visible!important; opacity:1!important; filter:none!important; }
-                #${this.ID_BOUTON}, #${this.ID_BOUTON} > span { opacity:1!important; filter:none!important; }
-                #${this.ID_BOUTON} { display:flex!important; flex-wrap:wrap!important; align-items:center!important; align-content:center!important; justify-content:center!important; gap:1px 4px; color:var(--fz-bandeau-texte,#D3D9B8)!important; white-space:nowrap; padding-left:0!important; padding-right:0!important; height:auto!important; min-height:100%; overflow:visible!important; line-height:1.15; }
-                #${this.ID_BOUTON} > .fz-icone-outil { display:block!important; position:static!important; float:none!important; flex:0 0 24px; width:24px!important; height:24px!important; min-width:18px; min-height:18px; margin:0!important; }
+                ${menu} > li.fz-menu-outils-parent { position:relative!important; display:flex!important; flex-direction:column!important; align-items:stretch!important; justify-content:center!important; align-self:stretch!important; height:auto!important; overflow:visible!important; opacity:1!important; filter:none!important; }
+                ${menu} #${this.ID_BOUTON}, ${menu} #${this.ID_BOUTON} > span { color:#fff!important; opacity:1!important; filter:none!important; }
+                ${menu} #${this.ID_BOUTON} { position:static!important; display:flex!important; flex:1 1 auto!important; flex-wrap:wrap!important; align-items:center!important; align-content:center!important; justify-content:center!important; gap:1px 4px; white-space:nowrap; padding:0!important; margin:0!important; height:auto!important; min-height:0!important; overflow:visible!important; line-height:1.15; -webkit-text-fill-color:#fff!important; }
+                ${menu} #${this.ID_BOUTON} > .fz-icone-outil { display:block!important; position:static!important; float:none!important; flex:0 0 24px!important; width:24px!important; height:24px!important; min-width:18px; min-height:18px; margin:0!important; }
                 @media (max-width: 800px) {
-                    #${this.ID_BOUTON} { flex-direction:column!important; flex-wrap:nowrap!important; gap:1px; min-height:38px; }
+                    ${menu} #${this.ID_BOUTON} { flex-direction:column!important; flex-wrap:nowrap!important; gap:1px; min-height:38px!important; }
                 }
                 #${this.ID_MENU} { display:none!important; position:absolute!important; top:100%!important; right:0!important; left:auto!important; margin:0!important; padding:3px!important; list-style:none!important; width:max-content!important; min-width:100%; max-width:min(310px,calc(100vw - 12px))!important; background:var(--fz-menu-fond,#454737)!important; border:1px solid var(--fz-menu-bordure,#77795f)!important; box-shadow:0 3px 8px #0005; z-index:1000001; box-sizing:border-box; direction:ltr!important; text-align:left!important; height:auto!important; max-height:min(65vh,480px)!important; overflow-y:auto!important; }
                 .fz-menu-outils-parent[data-fz-ouvert="1"] > #${this.ID_MENU} { display:flex!important; flex-direction:column!important; align-items:stretch!important; justify-content:flex-start!important; visibility:visible!important; opacity:1!important; }
@@ -621,7 +621,6 @@
             const texte = this.couleur(item, 'color', this.couleur(haut, 'color', '#D3D9B8'));
             const fond = this.couleur(liste, 'backgroundColor', this.couleur(item, 'backgroundColor', '#454737'));
             const bordure = this.couleur(liste, 'borderColor', '#77795f');
-            if (li.style.getPropertyValue('--fz-bandeau-texte') !== this.couleur(haut, 'color', '#D3D9B8')) li.style.setProperty('--fz-bandeau-texte', this.couleur(haut, 'color', '#D3D9B8'));
             if (li.style.getPropertyValue('--fz-menu-fond') !== fond) li.style.setProperty('--fz-menu-fond', fond);
             if (li.style.getPropertyValue('--fz-menu-texte') !== texte) li.style.setProperty('--fz-menu-texte', texte);
             if (li.style.getPropertyValue('--fz-menu-bordure') !== bordure) li.style.setProperty('--fz-menu-bordure', bordure);
