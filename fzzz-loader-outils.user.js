@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Fourmizzz - Loader - Outils
 // @namespace    fourmizzz-loader-outils
-// @version      1.2.9
+// @version      1.3.0
 // @description  Chargeur dynamique avec diagnostic et cache local
 // @match        *://*.fourmizzz.fr/*
 // @author       laiglenoir
@@ -24,6 +24,8 @@
 // @grant        GM.info
 // @grant        GM.registerMenuCommand
 // @connect      raw.githubusercontent.com
+// @connect      script.google.com
+// @connect      script.googleusercontent.com
 // ==/UserScript==
 (function () {
     'use strict';
@@ -165,14 +167,98 @@
         static version(source) {
             return source?.match(/\/\/\s*==UserScript==([\s\S]*?)\/\/\s*==\/UserScript==/)?.[1].match(/^\s*\/\/\s*@version\s+(\S+)/m)?.[1] ?? 'inconnue';
         }
+        static URL_COORDINATION = '';
+        static urlCoordinationValide(url) {
+            return typeof url === 'string' && /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(url);
+        }
+        static secretCoordination() {
+            return Array.from(crypto.getRandomValues(new Uint8Array(32)), x => x.toString(16).padStart(2, '0')).join('');
+        }
+        static async ecrireCoordination(cle, valeur) {
+            if (!api.set) return false;
+            try {
+                await api.set(cle, valeur);
+                this.memoire.set(cle, valeur);
+                return true;
+            } catch (_) { return false; }
+        }
+        static async configurationCoordination() {
+            const url = await this.lire('coordination:url');
+            return this.urlCoordinationValide(url ?? this.URL_COORDINATION) ? url ?? this.URL_COORDINATION : null;
+        }
+        static async configurerCoordination() {
+            const url = prompt('URL de test Google Apps Script Coordination (vide pour désactiver) :', await this.configurationCoordination() || '');
+            if (url === null) return;
+            if (url.trim() && !this.urlCoordinationValide(url.trim())) throw new Error('URL Google Apps Script invalide.');
+            if (!await this.ecrireCoordination('coordination:url', url.trim())) throw new Error('Stockage indisponible.');
+            location.reload();
+        }
+        static coordinationEnCours = new Map();
+        static async jetonCoordination(cle) {
+            if (!this.coordinationEnCours.has(cle)) {
+                const p = (async () => {
+                    let secret = await this.lire(cle);
+                    if (!/^[a-f0-9]{64}$/.test(secret || '')) {
+                        secret = this.secretCoordination();
+                        if (!await this.ecrireCoordination(cle, secret)) throw new Error('Stockage sécurisé indisponible.');
+                    }
+                    return secret;
+                })();
+                this.coordinationEnCours.set(cle, p);
+                p.catch(() => this.coordinationEnCours.delete(cle));
+            }
+            return this.coordinationEnCours.get(cle);
+        }
+        static async appelerCoordination(d) {
+            const url = await this.configurationCoordination();
+            if (!url || !api.http || !api.get || !api.set) throw new Error('Coordination non configurée.');
+            const serveur = location.hostname.match(/^(s\d+)\.fourmizzz\.fr$/)?.[1];
+            if (!serveur || !d.pseudo || !d.alliance) throw new Error('Compte Fourmizzz indisponible.');
+            const prefixe = 'coordination:joueur:' + JSON.stringify([url, serveur, d.alliance]) + ':';
+            const alias = prefixe + 'alias:' + d.pseudo.toLowerCase();
+            const id = Number(await this.lire(alias));
+            const cle = prefixe + (Number.isSafeInteger(id) && id > 0 ? 'id:' + id : 'pseudo:' + d.pseudo.toLowerCase());
+            const jeton = await this.jetonCoordination(cle);
+            const corps = {serveur, alliance: d.alliance, pseudo: d.pseudo, action: d.action, data: d.data, jeton};
+            let resultat = await this.envoyerCoordination(url, corps);
+            if (d.action === 'statut' && Number.isSafeInteger(resultat.id) && resultat.id > 0) {
+                const cleId = prefixe + 'id:' + resultat.id;
+                const stable = await this.lire(cleId);
+                if (/^[a-f0-9]{64}$/.test(stable || '') && stable !== jeton) {
+                    resultat = await this.envoyerCoordination(url, {...corps, jeton: stable});
+                } else if (!stable) {
+                    if (!await this.ecrireCoordination(cleId, jeton)) throw new Error('Stockage sécurisé indisponible.');
+                }
+                if (!await this.ecrireCoordination(alias, resultat.id)) throw new Error('Stockage sécurisé indisponible.');
+            }
+            return resultat;
+        }
+        static envoyerCoordination(url, corps) {
+            return new Promise((resolve, reject) => {
+                const echec = () => reject(new Error('Coordination : connexion Google impossible.'));
+                const terminer = r => {
+                    try {
+                        if (r.status !== 200 || (r.finalUrl && !['script.google.com', 'script.googleusercontent.com'].includes(new URL(r.finalUrl).hostname))) return echec();
+                        const resultat = JSON.parse(r.responseText);
+                        if (resultat.ok !== true) return reject(new Error(String(resultat.erreur || 'Coordination : accès refusé.').slice(0, 200)));
+                        resolve(resultat);
+                    } catch (_) { echec(); }
+                };
+                try {
+                    const r = api.http({method: 'POST', url, anonymous: true, headers: {'Content-Type': 'application/json'}, data: JSON.stringify(corps), timeout: 25000, onload: terminer, onerror: echec, ontimeout: echec, onabort: echec});
+                    if (typeof r?.then === 'function') r.then(terminer, echec);
+                } catch (_) { echec(); }
+            });
+        }
         static compiler(source) {
+            const coordination = Object.freeze({disponible: () => this.configurationCoordination().then(Boolean), appeler: d => this.appelerCoordination(d)});
             const info = {...api.info, script: {...api.info?.script, version: this.version(source)}};
             const menu = (...args) => {
                 if (!api.menu) return;
                 try { Promise.resolve(api.menu(...args)).catch(e => this.log('Menu :', e.message)); } catch (e) { this.log('Menu :', e.message); }
             };
-            const fn = new Function('GM_info', 'GM_registerMenuCommand', source);
-            return () => fn(info, menu);
+            const fn = new Function('GM_info', 'GM_registerMenuCommand', 'FzzzCoordination', source);
+            return () => fn(info, menu, coordination);
         }
         static async charger(fichier, force) {
             const cle = this.PREFIXE_CACHE + fichier;
@@ -380,6 +466,7 @@
             if (api.menu) {
                 try {
                     Promise.resolve(api.menu('Diagnostic du Loader', ouvrir)).catch(() => {});
+                    Promise.resolve(api.menu('Coordination militaire — URL', () => this.configurerCoordination().catch(e => alert(e.message)))).catch(() => {});
                 } catch (_) {}
             }
             this.afficher();
