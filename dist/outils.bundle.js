@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Fourmizzz - Outils unifiés
 // @namespace    fourmizzz-outils-reunis
-// @version      2.6.0
+// @version      2.6.1
 // @author       darkfourmis & laiglenoir
 // ==/UserScript==
 
