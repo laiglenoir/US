@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Fourmizzz - Loader - Outils
 // @namespace    fourmizzz-loader-outils
-// @version      1.3.0
+// @version      1.3.1
 // @description  Chargeur dynamique avec diagnostic et cache local
 // @match        *://*.fourmizzz.fr/*
 // @author       laiglenoir
@@ -9,6 +9,7 @@
 // @downloadURL  https://raw.githubusercontent.com/laiglenoir/US/main/fzzz-loader-outils.user.js
 // @run-at       document-end
 // @noframes
+// @grant        unsafeWindow
 // @grant        GM_xmlhttpRequest
 // @grant        GM_getValue
 // @grant        GM_setValue
@@ -251,14 +252,15 @@
             });
         }
         static compiler(source) {
+            const page = typeof unsafeWindow !== 'undefined' ? unsafeWindow : null;
             const coordination = Object.freeze({disponible: () => this.configurationCoordination().then(Boolean), appeler: d => this.appelerCoordination(d)});
             const info = {...api.info, script: {...api.info?.script, version: this.version(source)}};
             const menu = (...args) => {
                 if (!api.menu) return;
                 try { Promise.resolve(api.menu(...args)).catch(e => this.log('Menu :', e.message)); } catch (e) { this.log('Menu :', e.message); }
             };
-            const fn = new Function('GM_info', 'GM_registerMenuCommand', 'FzzzCoordination', source);
-            return () => fn(info, menu, coordination);
+            const fn = new Function('GM_info', 'GM_registerMenuCommand', 'FzzzCoordination', 'FzzzPage', source);
+            return () => fn(info, menu, coordination, page);
         }
         static async charger(fichier, force) {
             const cle = this.PREFIXE_CACHE + fichier;
