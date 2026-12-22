@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Fourmizzz - Loader - Alliance
 // @namespace    fourmizzz-loader-alliance
-// @version      1.0.1
+// @version      1.0.2
 // @description  Chargeur dynamique avec diagnostic et cache local
 // @match        *://*.fourmizzz.fr/*
 // @author       laiglenoir
@@ -469,7 +469,7 @@
             if (api.menu) {
                 try {
                     Promise.resolve(api.menu('Diagnostic du Loader', ouvrir)).catch(() => {});
-                    Promise.resolve(api.menu('Coordination militaire — URL', () => this.configurerCoordination().catch(e => alert(e.message)))).catch(() => {});
+                    Promise.resolve(api.menu('Floods Alliance — URL', () => this.configurerCoordination().catch(e => alert(e.message)))).catch(() => {});
                 } catch (_) {}
             }
             this.afficher();
