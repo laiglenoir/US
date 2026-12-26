@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Fourmizzz - Loader - Alliance
 // @namespace    fourmizzz-loader-alliance
-// @version      1.0.2
+// @version      1.0.3
 // @description  Chargeur dynamique avec diagnostic et cache local
 // @match        *://*.fourmizzz.fr/*
 // @author       laiglenoir
@@ -223,15 +223,17 @@
             const jeton = await this.jetonCoordination(cle);
             const corps = {serveur, alliance: d.alliance, pseudo: d.pseudo, action: d.action, data: d.data, jeton};
             let resultat = await this.envoyerCoordination(url, corps);
-            if (d.action === 'statut' && Number.isSafeInteger(resultat.id) && resultat.id > 0) {
-                const cleId = prefixe + 'id:' + resultat.id;
+            const lireStatut = r => d.action === 'statut' ? r : d.action === 'lot_activites' && d.data?.principale?.action === 'statut' && r.principale?.ok ? r.principale.resultat : null;
+            const statut = lireStatut(resultat);
+            if (Number.isSafeInteger(statut?.id) && statut.id > 0) {
+                const cleId = prefixe + 'id:' + statut.id;
                 const stable = await this.lire(cleId);
                 if (/^[a-f0-9]{64}$/.test(stable || '') && stable !== jeton) {
                     resultat = await this.envoyerCoordination(url, {...corps, jeton: stable});
                 } else if (!stable) {
                     if (!await this.ecrireCoordination(cleId, jeton)) throw new Error('Stockage sécurisé indisponible.');
                 }
-                if (!await this.ecrireCoordination(alias, resultat.id)) throw new Error('Stockage sécurisé indisponible.');
+                if (!await this.ecrireCoordination(alias, lireStatut(resultat)?.id || statut.id)) throw new Error('Stockage sécurisé indisponible.');
             }
             return resultat;
         }
