@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Fourmizzz - Loader - Alliance
 // @namespace    fourmizzz-loader-alliance
-// @version      1.0.3
+// @version      1.0.4
 // @description  Chargeur dynamique avec diagnostic et cache local
 // @match        *://*.fourmizzz.fr/*
 // @author       laiglenoir
@@ -221,7 +221,7 @@
             const id = Number(await this.lire(alias));
             const cle = prefixe + (Number.isSafeInteger(id) && id > 0 ? 'id:' + id : 'pseudo:' + d.pseudo.toLowerCase());
             const jeton = await this.jetonCoordination(cle);
-            const corps = {serveur, alliance: d.alliance, pseudo: d.pseudo, action: d.action, data: d.data, jeton};
+            const corps = {serveur, alliance: d.alliance, pseudo: d.pseudo, action: d.action, data: d.data, jeton, versionClient: d.versionClient, versionLoader: this.versionLoader?.() || 'inconnue'};
             let resultat = await this.envoyerCoordination(url, corps);
             const lireStatut = r => d.action === 'statut' ? r : d.action === 'lot_activites' && d.data?.principale?.action === 'statut' && r.principale?.ok ? r.principale.resultat : null;
             const statut = lireStatut(resultat);
@@ -237,26 +237,96 @@
             }
             return resultat;
         }
+        static CLE_HORLOGE = 'fz_coordination_horloge';
+        static DUREE_HORLOGE = 24 * 3600000;
+        static DELAI_HORLOGE_MAX = 4000;
+        static horlogeCoordination() {
+            try {
+                const h = JSON.parse(localStorage.getItem(this.CLE_HORLOGE) || 'null'), age = Date.now() - h?.date;
+                if (h && Number.isSafeInteger(h.decalage) && Math.abs(h.decalage) <= this.DUREE_HORLOGE &&
+                    Number.isFinite(h.incertitude) && h.incertitude >= 0 && h.incertitude <= this.DELAI_HORLOGE_MAX / 2 &&
+                    age >= 0 && age <= this.DUREE_HORLOGE) return h;
+            } catch (_) {}
+            return null;
+        }
+        static memoriserHorlogeCoordination(r, envoi, reception, duree) {
+            const a = r?.serveurReceptionUTC, b = r?.serveurUTC;
+            if (![a, b, envoi, reception].every(Number.isSafeInteger) || a <= 0 || b < a ||
+                reception < envoi || !Number.isFinite(duree) || Math.abs(reception - envoi - duree) > 1000) return null;
+            const transit = reception - envoi - (b - a);
+            if (transit < -100 || transit > this.DELAI_HORLOGE_MAX) return null;
+            let decalage = Math.round(((a - envoi) + (b - reception)) / 2);
+            if (Math.abs(decalage) > this.DUREE_HORLOGE) return null;
+            if (Math.abs(decalage) < 1000) decalage = 0;
+            const ancien = this.horlogeCoordination(), incertitude = Math.max(0, transit) / 2;
+            if (ancien && Math.abs(ancien.decalage - decalage) <= Math.max(1000, ancien.incertitude + incertitude)) decalage = ancien.decalage;
+            const h = {decalage, date: reception, incertitude};
+            try { localStorage.setItem(this.CLE_HORLOGE, JSON.stringify(h)); } catch (_) {}
+            return h;
+        }
+        static localiserVueCoordination(action, resultat, decalage, data) {
+            if (!decalage || !resultat) return resultat;
+            const vue = v => {
+                if (!v || !Array.isArray(v.attaques)) return v;
+                return {...v, decalageHorlogeMs: decalage,
+                    projectionDepuis: Number.isSafeInteger(v.projectionDepuis) ? v.projectionDepuis - decalage : v.projectionDepuis,
+                    attaques: v.attaques.map(a => {
+                        const t = Date.parse(a.arriveeUTC);
+                        return Number.isFinite(t) ? {...a, arriveeUTC: new Date(t - decalage).toISOString()} : a;
+                    })};
+            };
+            if (action === 'vue') return vue(resultat);
+            if (action === 'membres' || action === 'statut') {
+                return resultat.vue ? {...resultat, vue: vue(resultat.vue)} : resultat;
+            }
+            if (action === 'lot_activites' && resultat.principale?.ok && data?.principale) return {...resultat,
+                principale: {...resultat.principale, resultat: this.localiserVueCoordination(data.principale.action, resultat.principale.resultat, decalage, data.principale.data)}};
+            return resultat;
+        }
         static envoyerCoordination(url, corps) {
+            return (async () => {
+                let h = this.horlogeCoordination();
+                for (let tentative = 0; tentative < 2; tentative++) {
+                    const {resultat, mesure} = await this.requeteCoordination(url, {...corps, schema: 1, decalageHorlogeMs: h?.decalage ?? null});
+                    if (resultat.ok === true) return this.localiserVueCoordination(corps.action, resultat, mesure?.decalage ?? h?.decalage ?? resultat.decalageHorlogeMs ?? 0, corps.data);
+                    if (tentative === 0 && resultat.code === 'HORLOGE_A_SYNCHRONISER' && mesure && mesure.decalage !== h?.decalage) {
+                        h = mesure;
+                        continue;
+                    }
+                    const erreur = new Error(String(resultat.erreur || 'Coordination : accès refusé.').slice(0, 200));
+                    erreur.code = resultat.code;
+                    throw erreur;
+                }
+            })();
+        }
+        static requeteCoordination(url, corps) {
             return new Promise((resolve, reject) => {
                 const echec = () => reject(new Error('Coordination : connexion Google impossible.'));
+                const envoi = Date.now(), debut = typeof performance !== 'undefined' ? performance.now() : envoi;
+                let termine = false;
                 const terminer = r => {
+                    if (termine) return;
+                    termine = true;
                     try {
                         if (r.status !== 200 || (r.finalUrl && !['script.google.com', 'script.googleusercontent.com'].includes(new URL(r.finalUrl).hostname))) return echec();
+                        const reception = Date.now(), duree = (typeof performance !== 'undefined' ? performance.now() : reception) - debut;
                         const resultat = JSON.parse(r.responseText);
-                        if (resultat.ok !== true) return reject(new Error(String(resultat.erreur || 'Coordination : accès refusé.').slice(0, 200)));
-                        resolve(resultat);
+                        const mesure = this.memoriserHorlogeCoordination(resultat, envoi, reception, duree);
+                        resolve({resultat, mesure});
                     } catch (_) { echec(); }
                 };
                 try {
-                    const r = api.http({method: 'POST', url, anonymous: true, headers: {'Content-Type': 'application/json'}, data: JSON.stringify(corps), timeout: 25000, onload: terminer, onerror: echec, ontimeout: echec, onabort: echec});
+                    const r = api.http({method: 'POST', url, anonymous: true, headers: {'Content-Type': 'application/json'}, data: JSON.stringify({...corps, clientUTC: envoi}), timeout: 25000, onload: terminer, onerror: echec, ontimeout: echec, onabort: echec});
                     if (typeof r?.then === 'function') r.then(terminer, echec);
                 } catch (_) { echec(); }
             });
         }
         static compiler(source) {
             const page = typeof unsafeWindow !== 'undefined' ? unsafeWindow : null;
-            const coordination = Object.freeze({disponible: () => this.configurationCoordination().then(Boolean), appeler: d => this.appelerCoordination(d)});
+            const coordination = Object.freeze({disponible: () => this.configurationCoordination().then(Boolean),
+                appeler: d => this.appelerCoordination({...d, versionClient: this.version(source)}),
+                horloge: () => this.horlogeCoordination(), decalage: () => this.horlogeCoordination()?.decalage || 0,
+                viderHorloge: () => localStorage.removeItem(this.CLE_HORLOGE)});
             const info = {...api.info, script: {...api.info?.script, version: this.version(source)}};
             const menu = (...args) => {
                 if (!api.menu) return;
@@ -377,6 +447,7 @@
                 '    erreur : ' + this.etatLoader.erreur,
                 '',
                 'OUTILS',
+                'Coordination : schéma 1 — horloge ' + (this.horlogeCoordination() ? this.horlogeCoordination().decalage + ' ms (±' + Math.ceil(this.horlogeCoordination().incertitude) + ' ms)' : 'non synchronisée'),
                 `Cache : ${this.formaterDuree(this.CACHE_VALIDITE)} / expiration : ${this.formaterDuree(this.CACHE_EXPIRATION)}`,
                 ...Object.entries(this.etats).flatMap(([f, e]) => [
                     f,
