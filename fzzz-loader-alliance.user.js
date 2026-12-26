@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Fourmizzz - Loader - Alliance
 // @namespace    fourmizzz-loader-alliance
-// @version      1.0.4
+// @version      1.0.5
 // @description  Chargeur dynamique avec diagnostic et cache local
 // @match        *://*.fourmizzz.fr/*
 // @author       laiglenoir
@@ -265,15 +265,16 @@
             return h;
         }
         static localiserVueCoordination(action, resultat, decalage, data) {
-            if (!decalage || !resultat) return resultat;
+            if (!resultat) return resultat;
+            decalage = decalage || 0;
             const vue = v => {
-                if (!v || !Array.isArray(v.attaques)) return v;
+                if (!v || !Array.isArray(v.attaques) && v.inchangee !== true) return v;
                 return {...v, decalageHorlogeMs: decalage,
                     projectionDepuis: Number.isSafeInteger(v.projectionDepuis) ? v.projectionDepuis - decalage : v.projectionDepuis,
-                    attaques: v.attaques.map(a => {
+                    ...(Array.isArray(v.attaques) ? {attaques: v.attaques.map(a => {
                         const t = Date.parse(a.arriveeUTC);
                         return Number.isFinite(t) ? {...a, arriveeUTC: new Date(t - decalage).toISOString()} : a;
-                    })};
+                    })} : {})};
             };
             if (action === 'vue') return vue(resultat);
             if (action === 'membres' || action === 'statut') {
@@ -295,6 +296,7 @@
                     }
                     const erreur = new Error(String(resultat.erreur || 'Coordination : accès refusé.').slice(0, 200));
                     erreur.code = resultat.code;
+                    if (Number.isSafeInteger(resultat.retryAfterMs) && resultat.retryAfterMs > 0) erreur.retryAfterMs = Math.min(3600000, resultat.retryAfterMs);
                     throw erreur;
                 }
             })();
@@ -316,7 +318,13 @@
                     } catch (_) { echec(); }
                 };
                 try {
-                    const r = api.http({method: 'POST', url, anonymous: true, headers: {'Content-Type': 'application/json'}, data: JSON.stringify({...corps, clientUTC: envoi}), timeout: 25000, onload: terminer, onerror: echec, ontimeout: echec, onabort: echec});
+                    const data = JSON.stringify({...corps, clientUTC: envoi});
+                    if (data.length > 200000) {
+                        termine = true;
+                        reject(new Error('Coordination : requête locale trop volumineuse, non envoyée.'));
+                        return;
+                    }
+                    const r = api.http({method: 'POST', url, anonymous: true, headers: {'Content-Type': 'application/json'}, data, timeout: 25000, onload: terminer, onerror: echec, ontimeout: echec, onabort: echec});
                     if (typeof r?.then === 'function') r.then(terminer, echec);
                 } catch (_) { echec(); }
             });
