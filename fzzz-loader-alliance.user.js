@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Fourmizzz - Loader - Alliance
 // @namespace    fourmizzz-loader-alliance
-// @version      1.1.2
+// @version      1.1.3
 // @description  Chargeur dynamique avec diagnostic et cache local
 // @match        *://*.fourmizzz.fr/*
 // @author       laiglenoir
@@ -186,6 +186,16 @@
         }
         static distribution = {"alliance": "SFNL", "empreinteCoordination": "e448e99564a7942c3540bdc051fc86aee0c25996e1d137326ec719893530fcf4", "serveur": "s1", "url": "https://script.google.com/macros/s/AKfycbxBmpaf-iFU15-lsA6WFg2mFprWqysA6U71MeVA22XPwbrRQWRkTXrh4lmv_-l3yr20/exec"};
         static accesAlliance = '';
+        static tracesDistribution = [];
+        static bilanDistribution() {
+            return this.tracesDistribution.map(t => {
+                const resultat = t.phase === 'DEPART' && Date.now() - t.date > this.TIMEOUT ?
+                    'Sans résultat enregistré' : t.phase;
+                const suite = t.prochain > Date.now() ? ' · nouvel essai possible dès ' + new Date(t.prochain).toLocaleTimeString('fr-FR') : '';
+                return 'Distribution ' + new Date(t.date).toLocaleString('fr-FR') + ' · ' + t.trace +
+                    ' · ' + resultat + ' · ' + t.ms + ' ms' + suite;
+            });
+        }
         static adressePrivee = null;
         static async configurationCoordination() {
             return this.adressePrivee;
@@ -242,6 +252,9 @@
             if (!this.urlCoordinationValide(config.url) || !/^[a-f0-9]{64}$/.test(config.empreinteCoordination) ||
                 !api.http || !api.get || !api.set) return source;
             const base = 'distribution:' + JSON.stringify([config.empreinteCoordination, serveur, alliance, pseudo]);
+            const suivi = base + ':diagnostic';
+            const historique = await this.lire(suivi);
+            this.tracesDistribution = Array.isArray(historique) ? historique.slice(0, 3) : [];
             const cle = base + ':jeton', etat = base + ':etat', prive = 'membres:' + base;
             const cleCoord = async url => {
                 const prefixe = 'coordination:joueur:' + JSON.stringify([url, serveur, alliance]) + ':';
@@ -299,13 +312,21 @@
                     return cache && precedent.code === 'PAUSE' ? activer(cache, true) : source;
                 }
             }
+            const trace = this.secretCoordination().slice(0, 16), date = Date.now();
+            const etape = async (phase, prochain = 0) => {
+                const ligne = {trace, date, phase, ms: Date.now() - date, prochain};
+                this.tracesDistribution = [ligne, ...this.tracesDistribution.filter(t => t.trace !== trace).slice(0, 2)];
+                await this.ecrireCoordination(suivi, this.tracesDistribution);
+            };
             try {
                 const aJour = cache?.somme === somme;
-                const r = await this.demanderDistribution({schema: 1, serveur, alliance, pseudo, empreinte, aJour});
+                await etape('DEPART');
+                const r = await this.demanderDistribution({schema: 1, serveur, alliance, pseudo, empreinte, aJour, trace});
                 if (!r || typeof r.etat !== 'string') throw new Error('REPONSE');
                 if (Object.hasOwn(libelles, r.etat)) {
                     await noter(r.etat, r.etat === 'EN_ATTENTE' ? 5 : 60);
                     await this.supprimer(prive).catch(() => {});
+                    await etape(r.etat);
                     afficher(r.etat);
                     return source;
                 }
@@ -318,13 +339,17 @@
                 if (!signature) throw new Error('ENTETE');
                 if (signature !== somme) throw new Error('INTEGRITE');
                 const version = {source: contenu, somme, url: r.url, empreinte, date: Date.now()};
-                await this.ecrireCoordination(prive, version);
+                const stocke = await this.ecrireCoordination(prive, version);
                 await noter('APPROUVE', 360);
-                return activer(version, false);
+                const code = await activer(version, false);
+                await etape(code === source ? 'STOCKAGE_JETON' : !stocke ? 'CACHE_NON_PERSISTE' :
+                    aJour ? 'CACHE_REVALIDE' : 'BUNDLE_VERIFIE');
+                return code;
             } catch (e) {
-                const connu = /^(?:HTTP_\d{1,3}|GITHUB_\d{3}|LIAISON|ONGLET|LECTURE_A1|PROPRIETES|RELAIS|TRAITEMENT|REPONSE|A1_PERIME|DISTRIBUTION|DEMANDES|VERROU|JETON_GITHUB|DEJA_LU|LECTURE_GITHUB|FORMAT_GITHUB|REDIRECTION|VIDE|HTML|JSON|DELAI|RESEAU|INTERROMPU|PAUSE_SERVEUR|SERVEUR|URL_COORDINATION|EMPREINTE_URL|BUNDLE_ABSENT|ENTETE|INTEGRITE)$/;
+                const connu = /^(?:HTTP_\d{1,3}|GITHUB_\d{3}|LIAISON|ONGLET|LECTURE_A1|PROPRIETES|RELAIS|TRAITEMENT|REPONSE|A1_PERIME|DISTRIBUTION|DEMANDES|VERROU|JETON_GITHUB|EN_COURS|DEJA_LU|LECTURE_GITHUB|FORMAT_GITHUB|REDIRECTION|VIDE|HTML|JSON|DELAI|RESEAU|INTERROMPU|PAUSE_SERVEUR|SERVEUR|URL_COORDINATION|EMPREINTE_URL|BUNDLE_ABSENT|ENTETE|INTEGRITE)$/;
                 const detail = connu.test(e?.message) ? e.message : 'LOCAL';
-                const minutes = detail === 'DEJA_LU' ? 1 : 15;
+                const minutes = ['DEJA_LU', 'EN_COURS'].includes(detail) ? 1 : 15;
+                await etape(detail, Date.now() + minutes * 60000);
                 await noter('PAUSE', minutes, detail);
                 afficher('PAUSE', detail);
                 return cache ? activer(cache, true) : source;
@@ -596,6 +621,7 @@
         static diagnostic() {
             return [
                 'Loader ' + this.versionLoader(),
+                ...this.bilanDistribution(),
                 'Gestionnaire : ' + (api.info?.scriptHandler ?? 'inconnu'),
                 'API : ' + Object.entries(api)
                     .filter(([k]) => k !== 'info')
