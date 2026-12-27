@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Fourmizzz - Loader - Alliance
 // @namespace    fourmizzz-loader-alliance
-// @version      1.0.6
+// @version      1.1.1
 // @description  Chargeur dynamique avec diagnostic et cache local
 // @match        *://*.fourmizzz.fr/*
 // @author       laiglenoir
@@ -46,7 +46,7 @@
         static verificationLoaderEnCours = false;
         static etatLoader = { distante: 'non vérifiée', verification: 'aucune', erreur: '' };
         static CLE_MANIFEST = 'cache:manifest';
-        static PREFIXE_CACHE = 'cache:script:';
+        static PREFIXE_CACHE = 'cache:public:';
         static CACHE_VALIDITE = 15 * 60 * 1000;
         static CACHE_EXPIRATION = 3 * 24 * 60 * 60 * 1000;
         static TIMEOUT = 30000;
@@ -169,7 +169,7 @@
         static version(source) {
             return source?.match(/\/\/\s*==UserScript==([\s\S]*?)\/\/\s*==\/UserScript==/)?.[1].match(/^\s*\/\/\s*@version\s+(\S+)/m)?.[1] ?? 'inconnue';
         }
-        static URL_COORDINATION = "";
+        static URL_COORDINATION = '';
         static urlCoordinationValide(url) {
             return typeof url === 'string' && /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(url);
         }
@@ -184,16 +184,136 @@
                 return true;
             } catch (_) { return false; }
         }
+        static distribution = {"alliance": "SFNL", "empreinteCoordination": "e448e99564a7942c3540bdc051fc86aee0c25996e1d137326ec719893530fcf4", "serveur": "s1", "url": "https://script.google.com/macros/s/AKfycbxBmpaf-iFU15-lsA6WFg2mFprWqysA6U71MeVA22XPwbrRQWRkTXrh4lmv_-l3yr20/exec"};
+        static accesAlliance = '';
+        static adressePrivee = null;
         static async configurationCoordination() {
-            const url = await this.lire('coordination:url');
-            return this.urlCoordinationValide(url ?? this.URL_COORDINATION) ? url ?? this.URL_COORDINATION : null;
+            return this.adressePrivee;
         }
-        static async configurerCoordination() {
-            const url = prompt('URL de test Google Apps Script Coordination (vide pour désactiver) :', await this.configurationCoordination() || '');
-            if (url === null) return;
-            if (url.trim() && !this.urlCoordinationValide(url.trim())) throw new Error('URL Google Apps Script invalide.');
-            if (!await this.ecrireCoordination('coordination:url', url.trim())) throw new Error('Stockage indisponible.');
-            location.reload();
+        static async empreinte(texte) {
+            const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(texte));
+            return Array.from(new Uint8Array(digest), x => x.toString(16).padStart(2, '0')).join('');
+        }
+        static async empreinteMembre(source) {
+            if (typeof source !== 'string' || !/^\/\/ ==UserScript==\n\/\/ @name         Fourmizzz - Outils Membres\n\/\/ @namespace    fourmizzz-outils-reunis\n\/\/ @version      \d+\.\d+\.\d+\n\/\/ @author       [^\r\n\u2028\u2029]+\n\/\/ ==\/UserScript==\n\n/.test(source)) return null;
+            return this.empreinte(source.slice(source.indexOf('\n\n') + 2));
+        }
+        static async demanderDistribution(data) {
+            return new Promise((resolve, reject) => {
+                const echec = () => reject(new Error('Distribution indisponible'));
+                const terminer = r => {
+                    try {
+                        if (r.status !== 200 || (r.finalUrl && !['script.google.com', 'script.googleusercontent.com'].includes(new URL(r.finalUrl).hostname))) return echec();
+                        resolve(JSON.parse(r.responseText));
+                    } catch (_) { echec(); }
+                };
+                const requete = api.http({method: 'POST', url: this.distribution.url, anonymous: true,
+                    timeout: this.TIMEOUT, headers: {'Content-Type': 'application/json'}, data: JSON.stringify(data),
+                    onload: terminer, ontimeout: echec, onerror: echec, onabort: echec});
+                requete?.then?.(terminer, echec);
+            });
+        }
+        static async choisirVersion(source) {
+            this.adressePrivee = null;
+            this.accesAlliance = '';
+            const somme = source.match(/^\/\/ FzzzPublic ([a-f0-9]{64})$/m)?.[1];
+            if (!somme) throw new Error('Version publique invalide');
+            const config = this.distribution;
+            const pseudo = document.getElementById('pseudo')?.textContent.trim().normalize('NFC').toLowerCase();
+            const alliance = document.getElementById('tag_alliance')?.textContent.trim();
+            const serveur = location.hostname.match(/^(s\d+)\.fourmizzz\.fr$/)?.[1];
+            if (!pseudo || !serveur || serveur !== config.serveur || alliance !== config.alliance) return source;
+            this.accesAlliance = 'Distribution indisponible';
+            if (!this.urlCoordinationValide(config.url) || !/^[a-f0-9]{64}$/.test(config.empreinteCoordination) ||
+                !api.http || !api.get || !api.set) return source;
+            const base = 'distribution:' + JSON.stringify([config.empreinteCoordination, serveur, alliance, pseudo]);
+            const cle = base + ':jeton', etat = base + ':etat', prive = 'membres:' + base;
+            const cleCoord = async url => {
+                const prefixe = 'coordination:joueur:' + JSON.stringify([url, serveur, alliance]) + ':';
+                const id = Number(await this.lire(prefixe + 'alias:' + pseudo));
+                return prefixe + (Number.isSafeInteger(id) && id > 0 ? 'id:' + id : 'pseudo:' + pseudo);
+            };
+            const urlValide = async url => this.urlCoordinationValide(url) && await this.empreinte(url) === config.empreinteCoordination;
+            let jeton = await this.lire(cle);
+            if (!/^[a-f0-9]{64}$/.test(jeton)) {
+                const ancienne = await this.lire('coordination:url');
+                const connu = await urlValide(ancienne) && await this.lire(await cleCoord(ancienne));
+                jeton = /^[a-f0-9]{64}$/.test(connu) ? connu : this.secretCoordination();
+                if (!await this.ecrireCoordination(cle, jeton)) return source;
+            }
+            const empreinte = await this.empreinte(jeton);
+            const precedent = await this.lire(etat);
+            let cache = await this.lire(prive);
+            if (cache && (cache.empreinte !== empreinte || !await urlValide(cache.url) ||
+                !Number.isSafeInteger(cache.date) || !/^[a-f0-9]{64}$/.test(cache.somme) ||
+                !cache.source || await this.empreinteMembre(cache.source) !== cache.somme ||
+                Date.now() - cache.date >= this.CACHE_EXPIRATION || cache.date > Date.now())) cache = null;
+            const noter = (code, minutes) => this.ecrireCoordination(etat, {code, somme, empreinte, prochain: Date.now() + minutes * 60000});
+            const activer = async (version, secours) => {
+                const destination = await cleCoord(version.url);
+                if (await this.lire(destination) !== jeton && !await this.ecrireCoordination(destination, jeton)) return source;
+                this.adressePrivee = version.url;
+                this.retirerAcces = async code => {
+                    this.adressePrivee = null;
+                    await noter(code, 15);
+                    await this.supprimer(prive);
+                };
+                this.accesAlliance = secours ? 'Version membre en cache' : 'Validé';
+                return version.source;
+            };
+            const reference = empreinte.slice(0, 12);
+            const libelles = {EN_ATTENTE: 'En attente de validation', REFUSE: 'Demande refusée', REVOQUE: 'Accès révoqué',
+                INELIGIBLE: 'Accès non disponible pour ce compte', A_REVALIDER: 'Nouvelle validation nécessaire', LIMITE: 'Demandes limitées'};
+            const afficher = code => {
+                this.accesAlliance = (libelles[code] || 'Distribution indisponible') + ' · ' + reference;
+                if (['REFUSE', 'A_REVALIDER'].includes(code) && api.menu) {
+                    try { api.menu('Alliance — Nouvelle demande', async () => {
+                        if (!confirm('Envoyer une nouvelle demande à l’administrateur ?')) return;
+                        if (!await this.ecrireCoordination(cle, this.secretCoordination())) return;
+                        await this.supprimer(etat);
+                        location.reload();
+                    }); } catch (_) {}
+                }
+            };
+            if (precedent?.empreinte === empreinte && precedent.prochain > Date.now() &&
+                (precedent.somme === somme || precedent.code !== 'APPROUVE')) {
+                if (precedent.code === 'APPROUVE' && cache?.somme === somme) return activer(cache, false);
+                if (precedent.code !== 'APPROUVE') {
+                    afficher(precedent.code);
+                    return cache && precedent.code === 'PAUSE' ? activer(cache, true) : source;
+                }
+            }
+            try {
+                const aJour = cache?.somme === somme;
+                const r = await this.demanderDistribution({schema: 1, serveur, alliance, pseudo, empreinte, aJour});
+                if (Object.hasOwn(libelles, r.etat)) {
+                    await noter(r.etat, r.etat === 'EN_ATTENTE' ? 5 : 60);
+                    await this.supprimer(prive).catch(() => {});
+                    afficher(r.etat);
+                    return source;
+                }
+                if (r.etat !== 'APPROUVE' || !await urlValide(r.url)) throw new Error();
+                const contenu = aJour ? cache.source : r.source;
+                if (typeof contenu !== 'string' || !contenu.startsWith('// ==UserScript==\n// @name         Fourmizzz - Outils Membres\n') ||
+                    await this.empreinteMembre(contenu) !== somme) throw new Error();
+                const version = {source: contenu, somme, url: r.url, empreinte, date: Date.now()};
+                await this.ecrireCoordination(prive, version);
+                await noter('APPROUVE', 360);
+                return activer(version, false);
+            } catch (_) {
+                await noter('PAUSE', 15);
+                afficher('PAUSE');
+                return cache ? activer(cache, true) : source;
+            }
+        }
+        static async lancerVersion(source, etat) {
+            let code = source;
+            try { code = await this.choisirVersion(source); }
+            catch (_) { this.accesAlliance = 'Distribution indisponible'; }
+            if (!/^\/\/ FzzzPublic [a-f0-9]{64}$/m.test(source)) throw new Error('Publication Alliance invalide');
+            etat.executee = this.version(code);
+            this.log('Profil', this.accesAlliance.split(' · ')[0] || 'Public', etat.executee);
+            this.compiler(code)();
         }
         static coordinationEnCours = new Map();
         static async jetonCoordination(cle) {
@@ -234,6 +354,10 @@
                     if (!await this.ecrireCoordination(cleId, jeton)) throw new Error('Stockage sécurisé indisponible.');
                 }
                 if (!await this.ecrireCoordination(alias, lireStatut(resultat)?.id || statut.id)) throw new Error('Stockage sécurisé indisponible.');
+            }
+            const decision = lireStatut(resultat)?.etat;
+            if (['REVOQUE', 'REFUSE', 'A_REVALIDER', 'SUSPENDU'].includes(decision)) {
+                await this.retirerAcces?.(decision === 'SUSPENDU' ? 'INELIGIBLE' : decision);
             }
             return resultat;
         }
@@ -347,8 +471,8 @@
                 vider: () => this.vider(),
                 mettreAJour: () => window.open(this.URL + this.FICHIER_LOADER + '?t=' + Date.now(), '_blank', 'noopener,noreferrer')
             });
-            const fn = new Function('GM_info', 'GM_registerMenuCommand', 'FzzzCoordination', 'FzzzPage', 'FzzzLoaderDiagnostic', source);
-            return () => fn(info, menu, coordination, page, diagnostic);
+            const fn = new Function('GM_info', 'GM_registerMenuCommand', 'FzzzCoordination', 'FzzzPage', 'FzzzLoaderDiagnostic', 'FzzzAccesAlliance', source);
+            return () => fn(info, menu, coordination, page, diagnostic, this.accesAlliance);
         }
         static async charger(fichier, force) {
             const cle = this.PREFIXE_CACHE + fichier;
@@ -358,32 +482,30 @@
             etat.date = cache?.date ?? 'aucune';
             const utiliser = (c, origine) => {
                 if (!c?.source || this.age(c) >= this.CACHE_EXPIRATION) throw new Error('Aucun cache utilisable');
-                this.compiler(c.source)();
-                etat.executee = this.version(c.source);
                 etat.origine = origine;
-                this.log(fichier, origine, etat.executee);
+                return this.lancerVersion(c.source, etat);
             };
             if (!force && cache?.source && this.age(cache) < this.CACHE_VALIDITE) {
-                try { utiliser(cache, 'Cache valide'); return true; } catch (e) { this.log('Cache :', e.message); }
+                await utiliser(cache, 'Cache valide'); return true;
             }
             let source, fn;
             try {
                 etat.verification = new Date().toISOString();
                 source = await this.telecharger(fichier);
                 etat.distante = this.version(source);
-                fn = this.compiler(source);
+                if (!/^\/\/ FzzzPublic [a-f0-9]{64}$/m.test(source)) throw new Error('Publication Alliance non compatible');
+                this.compiler(source);
             } catch (e) {
                 etat.erreur = e.message;
                 this.log(fichier, e.message);
                 if (e.status === 404 || e.status === 410) { await this.supprimer(cle); return false; }
-                if (!force) { utiliser(cache, 'Cache de secours'); return true; }
+                if (!force) { await utiliser(cache, 'Cache de secours'); return true; }
                 return false;
             }
             const nouveau = {source, date: new Date().toISOString()};
             if (!force) {
                 // Ne jamais réexécuter un autre bundle après une erreur partielle.
-                fn();
-                etat.executee = this.version(source);
+                await this.lancerVersion(source, etat);
                 etat.origine = 'GitHub';
             }
             const persiste = await this.ecrire(cle, nouveau);
@@ -417,6 +539,7 @@
                 const cles = new Set([this.CLE_MANIFEST, ...Object.keys(this.etats).map(f => this.PREFIXE_CACHE + f)]);
                 if (Array.isArray(m?.liste)) for (const f of m.liste) cles.add(this.PREFIXE_CACHE + f);
                 if (api.list) for (const cle of await api.list()) if (cle.startsWith(this.PREFIXE_CACHE)) cles.add(cle);
+                if (api.list) for (const cle of await api.list()) if (cle.startsWith('membres:distribution:') || cle === 'cache:script:dist/outils-alliance.bundle.js') cles.add(cle);
                 for (const cle of cles) await this.supprimer(cle);
                 for (const e of Object.values(this.etats)) { e.cache = 'vidé'; e.date = 'aucune'; }
                 this.log('Cache vidé.');
@@ -557,7 +680,6 @@
             if (api.menu) {
                 try {
                     Promise.resolve(api.menu('Diagnostic du Loader', ouvrir)).catch(() => {});
-                    Promise.resolve(api.menu('Floods Alliance — URL', () => this.configurerCoordination().catch(e => alert(e.message)))).catch(() => {});
                 } catch (_) {}
             }
             this.afficher();
