@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Fourmizzz - Loader - Alliance
 // @namespace    fourmizzz-loader-alliance
-// @version      1.1.1
+// @version      1.1.2
 // @description  Chargeur dynamique avec diagnostic et cache local
 // @match        *://*.fourmizzz.fr/*
 // @author       laiglenoir
@@ -200,20 +200,35 @@
         }
         static async demanderDistribution(data) {
             return new Promise((resolve, reject) => {
-                const echec = () => reject(new Error('Distribution indisponible'));
+                let fini = false;
+                const echec = code => {
+                    fini = true;
+                    reject(new Error(code));
+                };
                 const terminer = r => {
+                    if (fini) return;
+                    fini = true;
                     try {
-                        if (r.status !== 200 || (r.finalUrl && !['script.google.com', 'script.googleusercontent.com'].includes(new URL(r.finalUrl).hostname))) return echec();
+                        if (r.status !== 200) return echec('HTTP_' + Number(r.status));
+                        if (r.finalUrl && !['script.google.com', 'script.googleusercontent.com'].includes(new URL(r.finalUrl).hostname)) return echec('REDIRECTION');
+                        if (!r.responseText) return echec('VIDE');
+                        if (/^\s*</.test(r.responseText)) return echec('HTML');
                         resolve(JSON.parse(r.responseText));
-                    } catch (_) { echec(); }
+                    } catch (_) { echec('JSON'); }
                 };
                 const requete = api.http({method: 'POST', url: this.distribution.url, anonymous: true,
                     timeout: this.TIMEOUT, headers: {'Content-Type': 'application/json'}, data: JSON.stringify(data),
-                    onload: terminer, ontimeout: echec, onerror: echec, onabort: echec});
-                requete?.then?.(terminer, echec);
+                    onload: terminer, ontimeout: () => echec('DELAI'), onerror: () => echec('RESEAU'), onabort: () => echec('INTERROMPU')});
+                requete?.then?.(terminer, () => echec('RESEAU'));
             });
         }
         static async choisirVersion(source) {
+            if (typeof navigator !== 'undefined' && navigator.locks?.request) {
+                return navigator.locks.request('fz-distribution-alliance', () => this.selectionAlliance(source));
+            }
+            return this.selectionAlliance(source);
+        }
+        static async selectionAlliance(source) {
             this.adressePrivee = null;
             this.accesAlliance = '';
             const somme = source.match(/^\/\/ FzzzPublic ([a-f0-9]{64})$/m)?.[1];
@@ -248,7 +263,7 @@
                 !Number.isSafeInteger(cache.date) || !/^[a-f0-9]{64}$/.test(cache.somme) ||
                 !cache.source || await this.empreinteMembre(cache.source) !== cache.somme ||
                 Date.now() - cache.date >= this.CACHE_EXPIRATION || cache.date > Date.now())) cache = null;
-            const noter = (code, minutes) => this.ecrireCoordination(etat, {code, somme, empreinte, prochain: Date.now() + minutes * 60000});
+            const noter = (code, minutes, detail = '') => this.ecrireCoordination(etat, {code, somme, empreinte, detail, prochain: Date.now() + minutes * 60000});
             const activer = async (version, secours) => {
                 const destination = await cleCoord(version.url);
                 if (await this.lire(destination) !== jeton && !await this.ecrireCoordination(destination, jeton)) return source;
@@ -264,8 +279,8 @@
             const reference = empreinte.slice(0, 12);
             const libelles = {EN_ATTENTE: 'En attente de validation', REFUSE: 'Demande refusée', REVOQUE: 'Accès révoqué',
                 INELIGIBLE: 'Accès non disponible pour ce compte', A_REVALIDER: 'Nouvelle validation nécessaire', LIMITE: 'Demandes limitées'};
-            const afficher = code => {
-                this.accesAlliance = (libelles[code] || 'Distribution indisponible') + ' · ' + reference;
+            const afficher = (code, detail = '') => {
+                this.accesAlliance = (libelles[code] || 'Distribution indisponible' + (detail ? ' (' + detail + ')' : '')) + ' · ' + reference;
                 if (['REFUSE', 'A_REVALIDER'].includes(code) && api.menu) {
                     try { api.menu('Alliance — Nouvelle demande', async () => {
                         if (!confirm('Envoyer une nouvelle demande à l’administrateur ?')) return;
@@ -276,33 +291,42 @@
                 }
             };
             if (precedent?.empreinte === empreinte && precedent.prochain > Date.now() &&
+                (precedent.code !== 'PAUSE' || precedent.detail) &&
                 (precedent.somme === somme || precedent.code !== 'APPROUVE')) {
                 if (precedent.code === 'APPROUVE' && cache?.somme === somme) return activer(cache, false);
                 if (precedent.code !== 'APPROUVE') {
-                    afficher(precedent.code);
+                    afficher(precedent.code, precedent.detail);
                     return cache && precedent.code === 'PAUSE' ? activer(cache, true) : source;
                 }
             }
             try {
                 const aJour = cache?.somme === somme;
                 const r = await this.demanderDistribution({schema: 1, serveur, alliance, pseudo, empreinte, aJour});
+                if (!r || typeof r.etat !== 'string') throw new Error('REPONSE');
                 if (Object.hasOwn(libelles, r.etat)) {
                     await noter(r.etat, r.etat === 'EN_ATTENTE' ? 5 : 60);
                     await this.supprimer(prive).catch(() => {});
                     afficher(r.etat);
                     return source;
                 }
-                if (r.etat !== 'APPROUVE' || !await urlValide(r.url)) throw new Error();
+                if (r.etat !== 'APPROUVE') throw new Error(r.code || (r.etat === 'PAUSE' ? 'PAUSE_SERVEUR' : 'SERVEUR'));
+                if (!this.urlCoordinationValide(r.url)) throw new Error('URL_COORDINATION');
+                if (!await urlValide(r.url)) throw new Error('EMPREINTE_URL');
                 const contenu = aJour ? cache.source : r.source;
-                if (typeof contenu !== 'string' || !contenu.startsWith('// ==UserScript==\n// @name         Fourmizzz - Outils Membres\n') ||
-                    await this.empreinteMembre(contenu) !== somme) throw new Error();
+                if (!contenu) throw new Error('BUNDLE_ABSENT');
+                const signature = await this.empreinteMembre(contenu);
+                if (!signature) throw new Error('ENTETE');
+                if (signature !== somme) throw new Error('INTEGRITE');
                 const version = {source: contenu, somme, url: r.url, empreinte, date: Date.now()};
                 await this.ecrireCoordination(prive, version);
                 await noter('APPROUVE', 360);
                 return activer(version, false);
-            } catch (_) {
-                await noter('PAUSE', 15);
-                afficher('PAUSE');
+            } catch (e) {
+                const connu = /^(?:HTTP_\d{1,3}|GITHUB_\d{3}|LIAISON|ONGLET|LECTURE_A1|PROPRIETES|RELAIS|TRAITEMENT|REPONSE|A1_PERIME|DISTRIBUTION|DEMANDES|VERROU|JETON_GITHUB|DEJA_LU|LECTURE_GITHUB|FORMAT_GITHUB|REDIRECTION|VIDE|HTML|JSON|DELAI|RESEAU|INTERROMPU|PAUSE_SERVEUR|SERVEUR|URL_COORDINATION|EMPREINTE_URL|BUNDLE_ABSENT|ENTETE|INTEGRITE)$/;
+                const detail = connu.test(e?.message) ? e.message : 'LOCAL';
+                const minutes = detail === 'DEJA_LU' ? 1 : 15;
+                await noter('PAUSE', minutes, detail);
+                afficher('PAUSE', detail);
                 return cache ? activer(cache, true) : source;
             }
         }
