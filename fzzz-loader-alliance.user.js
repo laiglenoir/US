@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Fourmizzz - Loader - Alliance
 // @namespace    fourmizzz-loader-alliance
-// @version      1.0.5
+// @version      1.0.6
 // @description  Chargeur dynamique avec diagnostic et cache local
 // @match        *://*.fourmizzz.fr/*
 // @author       laiglenoir
@@ -340,8 +340,15 @@
                 if (!api.menu) return;
                 try { Promise.resolve(api.menu(...args)).catch(e => this.log('Menu :', e.message)); } catch (e) { this.log('Menu :', e.message); }
             };
-            const fn = new Function('GM_info', 'GM_registerMenuCommand', 'FzzzCoordination', 'FzzzPage', source);
-            return () => fn(info, menu, coordination, page);
+            const diagnostic = Object.freeze({
+                diagnostic: () => this.diagnostic(),
+                verifier: () => this.verifierLoader(),
+                actualiser: () => this.actualiser(true),
+                vider: () => this.vider(),
+                mettreAJour: () => window.open(this.URL + this.FICHIER_LOADER + '?t=' + Date.now(), '_blank', 'noopener,noreferrer')
+            });
+            const fn = new Function('GM_info', 'GM_registerMenuCommand', 'FzzzCoordination', 'FzzzPage', 'FzzzLoaderDiagnostic', source);
+            return () => fn(info, menu, coordination, page, diagnostic);
         }
         static async charger(fichier, force) {
             const cle = this.PREFIXE_CACHE + fichier;
