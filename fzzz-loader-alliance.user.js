@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Fourmizzz - Loader - Alliance
 // @namespace    fourmizzz-loader-alliance
-// @version      1.1.3
+// @version      1.1.4
 // @description  Chargeur dynamique avec diagnostic et cache local
 // @match        *://*.fourmizzz.fr/*
 // @author       laiglenoir
@@ -339,8 +339,15 @@
                 if (!signature) throw new Error('ENTETE');
                 if (signature !== somme) throw new Error('INTEGRITE');
                 const version = {source: contenu, somme, url: r.url, empreinte, date: Date.now()};
-                const stocke = await this.ecrireCoordination(prive, version);
-                await noter('APPROUVE', 360);
+                let stocke = await this.ecrireCoordination(prive, version);
+                if (stocke && api.get) {
+                    try {
+                        const relu = await api.get(prive, null);
+                        stocke = relu?.somme === somme && relu.empreinte === empreinte && relu.source === contenu && relu.url === r.url;
+                    } catch (_) { stocke = false; }
+                }
+                if (stocke) await noter('APPROUVE', 360);
+                else await noter('PAUSE', 2, 'CACHE_NON_PERSISTE');
                 const code = await activer(version, false);
                 await etape(code === source ? 'STOCKAGE_JETON' : !stocke ? 'CACHE_NON_PERSISTE' :
                     aJour ? 'CACHE_REVALIDE' : 'BUNDLE_VERIFIE');

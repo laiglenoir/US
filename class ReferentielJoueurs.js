@@ -18,6 +18,10 @@ class ReferentielJoueurs {
         try {
             const donnees = JSON.parse(localStorage.getItem(this.CLE));
             if (Array.isArray(donnees?.joueurs)) {
+                if (donnees.format === 'compact') {
+                    donnees.joueurs = donnees.joueurs.map(([id, pseudo, x, y]) => ({id, pseudo, x, y}));
+                    delete donnees.format;
+                }
                 this.indexer(donnees);
                 return donnees;
             }
