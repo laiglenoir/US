@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Fourmizzz - Loader - Outils
 // @namespace    fourmizzz-loader-outils
-// @version      1.3.5
+// @version      1.3.6
 // @description  Chargeur dynamique avec diagnostic et cache local
 // @match        *://*.fourmizzz.fr/*
 // @author       laiglenoir
@@ -283,22 +283,103 @@
                 principale: {...resultat.principale, resultat: this.localiserVueCoordination(data.principale.action, resultat.principale.resultat, decalage, data.principale.data)}};
             return resultat;
         }
+        static SCHEMA_COORDINATION = 1;
+        static bilanCoordination = {partagees: 0, schema: 'non consulté'};
+        static verifierSchemaCoordination(resultat) {
+            const schema = resultat.schema;
+            this.bilanCoordination.schema = schema === undefined ? 'non communiqué' :
+                Number.isSafeInteger(schema) ? 'S' + schema : 'invalide';
+            if (schema === undefined || schema === this.SCHEMA_COORDINATION || (resultat.ok === false && resultat.code === 'CLIENT_INCOMPATIBLE')) return;
+            const erreur = new Error('Version incompatible de Coordination (' + this.bilanCoordination.schema +
+                ', attendu S' + this.SCHEMA_COORDINATION + '). Vérifiez le déploiement et le loader.');
+            erreur.code = 'SERVEUR_INCOMPATIBLE';
+            erreur.retryAfterMs = 900000;
+            throw erreur;
+        }
         static envoyerCoordination(url, corps) {
-            return (async () => {
-                let h = this.horlogeCoordination();
-                for (let tentative = 0; tentative < 2; tentative++) {
-                    const {resultat, mesure} = await this.requeteCoordination(url, {...corps, schema: 1, decalageHorlogeMs: h?.decalage ?? null});
-                    if (resultat.ok === true) return this.localiserVueCoordination(corps.action, resultat, mesure?.decalage ?? h?.decalage ?? resultat.decalageHorlogeMs ?? 0, corps.data);
-                    if (tentative === 0 && resultat.code === 'HORLOGE_A_SYNCHRONISER' && mesure && mesure.decalage !== h?.decalage) {
-                        h = mesure;
-                        continue;
+            if (['statut', 'vue', 'livraisons'].includes(corps.action) && !corps.data?.resumeLivraisons &&
+                typeof AbortController !== 'undefined' && typeof navigator !== 'undefined' && navigator.locks?.request &&
+                typeof BroadcastChannel === 'function' &&
+                typeof crypto !== 'undefined' && crypto.subtle && typeof TextEncoder !== 'undefined') {
+                return this.lectureCoordination(url, corps);
+            }
+            return this.transmettreCoordination(url, corps);
+        }
+        static async lectureCoordination(url, corps) {
+            const lire = () => this.transmettreCoordination(url, corps);
+            let canal, entre = false, timer;
+            try {
+                const hash = async texte => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',
+                    new TextEncoder().encode(texte))), n => n.toString(16).padStart(2, '0')).join('');
+                const cle = await hash(JSON.stringify([this.SCHEMA_COORDINATION, url, corps]));
+                const verrou = 'fz-lecture-' + await hash(cle);
+                canal = new BroadcastChannel('fz-reponse-' + cle);
+                const reponse = new Promise(resolve => {
+                    canal.onmessage = e => resolve(e.data);
+                });
+                const transmettre = async () => {
+                    const publier = message => {
+                        try { canal.postMessage({...message, schema: this.bilanCoordination.schema}); } catch (_) {}
+                    };
+                    try {
+                        const resultat = await lire();
+                        publier({resultat});
+                        return resultat;
+                    } catch (e) {
+                        publier({erreur: e.message, code: e.code, retryAfterMs: e.retryAfterMs});
+                        throw e;
                     }
-                    const erreur = new Error(String(resultat.erreur || 'Coordination : accès refusé.').slice(0, 200));
-                    erreur.code = resultat.code;
-                    if (Number.isSafeInteger(resultat.retryAfterMs) && resultat.retryAfterMs > 0) erreur.retryAfterMs = Math.min(3600000, resultat.retryAfterMs);
-                    throw erreur;
+                };
+                return await navigator.locks.request(verrou, {ifAvailable: true}, async libre => {
+                    entre = true;
+                    if (libre) return transmettre();
+                    const controle = new AbortController();
+                    timer = setTimeout(() => controle.abort(), 26000);
+                    let repris = false;
+                    try {
+                        return await navigator.locks.request(verrou, {signal: controle.signal}, async () => {
+                            repris = true;
+                            clearTimeout(timer);
+                            // Le message peut parvenir juste après la libération du verrou.
+                            const partage = await Promise.race([reponse, new Promise(resolve => {
+                                timer = setTimeout(() => resolve(null), 120);
+                            })]);
+                            if (!partage) return transmettre();
+                            this.bilanCoordination.partagees++;
+                            this.bilanCoordination.schema = partage.schema;
+                            if (partage.erreur) throw Object.assign(new Error(partage.erreur), {
+                                code: partage.code, retryAfterMs: partage.retryAfterMs
+                            });
+                            return partage.resultat;
+                        });
+                    } catch (e) {
+                        if (repris) throw e;
+                        return lire();
+                    }
+                });
+            } catch (e) {
+                if (entre) throw e;
+                return lire();
+            } finally {
+                if (timer !== undefined) clearTimeout(timer);
+                canal?.close();
+            }
+        }
+        static async transmettreCoordination(url, corps) {
+            let h = this.horlogeCoordination();
+            for (let tentative = 0; tentative < 2; tentative++) {
+                const {resultat, mesure} = await this.requeteCoordination(url, {...corps, schema: this.SCHEMA_COORDINATION, decalageHorlogeMs: h?.decalage ?? null});
+                this.verifierSchemaCoordination(resultat);
+                if (resultat.ok === true) return this.localiserVueCoordination(corps.action, resultat, mesure?.decalage ?? h?.decalage ?? resultat.decalageHorlogeMs ?? 0, corps.data);
+                if (tentative === 0 && resultat.code === 'HORLOGE_A_SYNCHRONISER' && mesure && mesure.decalage !== h?.decalage) {
+                    h = mesure;
+                    continue;
                 }
-            })();
+                const erreur = new Error(String(resultat.erreur || 'Coordination : accès refusé.').slice(0, 200));
+                erreur.code = resultat.code;
+                if (Number.isSafeInteger(resultat.retryAfterMs) && resultat.retryAfterMs > 0) erreur.retryAfterMs = Math.min(3600000, resultat.retryAfterMs);
+                throw erreur;
+            }
         }
         static requeteCoordination(url, corps) {
             return new Promise((resolve, reject) => {
@@ -312,7 +393,7 @@
                         if (r.status !== 200 || (r.finalUrl && !['script.google.com', 'script.googleusercontent.com'].includes(new URL(r.finalUrl).hostname))) return echec();
                         const reception = Date.now(), duree = (typeof performance !== 'undefined' ? performance.now() : reception) - debut;
                         const resultat = JSON.parse(r.responseText);
-                        const mesure = this.memoriserHorlogeCoordination(resultat, envoi, reception, duree);
+                        const mesure = resultat.schema !== undefined && resultat.schema !== this.SCHEMA_COORDINATION ? null : this.memoriserHorlogeCoordination(resultat, envoi, reception, duree);
                         resolve({resultat, mesure});
                     } catch (_) { echec(); }
                 };
@@ -441,6 +522,8 @@
         static diagnostic() {
             return [
                 'Loader ' + this.versionLoader(),
+                'Coordination — attendu S' + this.SCHEMA_COORDINATION + ' · serveur ' + this.bilanCoordination.schema +
+                    ' · lectures partagées reçues sur cette page ' + this.bilanCoordination.partagees,
                 'Gestionnaire : ' + (api.info?.scriptHandler ?? 'inconnu'),
                 'API : ' + Object.entries(api)
                     .filter(([k]) => k !== 'info')
