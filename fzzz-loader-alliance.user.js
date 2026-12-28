@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Fourmizzz - Loader - Alliance
 // @namespace    fourmizzz-loader-alliance
-// @version      1.1.7
+// @version      1.1.8
 // @description  Chargeur dynamique avec diagnostic et cache local
 // @match        *://*.fourmizzz.fr/*
 // @author       laiglenoir
@@ -232,16 +232,16 @@
                 requete?.then?.(terminer, () => echec('RESEAU'));
             });
         }
-        static async choisirVersion(source) {
+        static async choisirVersion(source, cachePublic = null) {
             if (typeof navigator !== 'undefined' && navigator.locks?.request) {
-                return navigator.locks.request('fz-distribution-alliance', () => this.selectionAlliance(source));
+                return navigator.locks.request('fz-distribution-alliance', () => this.selectionAlliance(source, cachePublic));
             }
-            return this.selectionAlliance(source);
+            return this.selectionAlliance(source, cachePublic);
         }
-        static async selectionAlliance(source) {
+        static async selectionAlliance(source, cachePublic) {
             this.adressePrivee = null;
             this.accesAlliance = '';
-            const somme = source.match(/^\/\/ FzzzPublic ([a-f0-9]{64})$/m)?.[1];
+            let somme = source.match(/^\/\/ FzzzPublic ([a-f0-9]{64})$/m)?.[1];
             if (!somme) throw new Error('Version publique invalide');
             const config = this.distribution;
             const pseudo = document.getElementById('pseudo')?.textContent.trim().normalize('NFC').toLowerCase();
@@ -305,7 +305,7 @@
             };
             if (precedent?.empreinte === empreinte && precedent.prochain > Date.now() &&
                 (precedent.code !== 'PAUSE' || precedent.detail) &&
-                (precedent.somme === somme || precedent.code !== 'APPROUVE')) {
+                (precedent.somme === somme || precedent.code !== 'APPROUVE' && precedent.detail !== 'INTEGRITE')) {
                 if (precedent.code === 'APPROUVE' && cache?.somme === somme) return activer(cache, false);
                 if (precedent.code !== 'APPROUVE') {
                     afficher(precedent.code, precedent.detail);
@@ -337,6 +337,24 @@
                 if (!contenu) throw new Error('BUNDLE_ABSENT');
                 const signature = await this.empreinteMembre(contenu);
                 if (!signature) throw new Error('ENTETE');
+                if (signature !== somme && cachePublic && !aJour) {
+                    const fichier = 'dist/outils-alliance.bundle.js';
+                    const clePublique = this.PREFIXE_CACHE + fichier;
+                    const versionLocale = this.version(source);
+                    let publication;
+                    try {
+                        publication = await this.telecharger(fichier);
+                        const marqueur = publication.match(/^\/\/ FzzzPublic ([a-f0-9]{64})$/m)?.[1];
+                        if (marqueur !== signature || this.version(publication) !== this.version(contenu) ||
+                            this.version(publication).localeCompare(versionLocale, 'en', {numeric: true}) < 0) throw new Error();
+                        this.compiler(publication);
+                    } catch (_) { throw new Error('INTEGRITE'); }
+                    somme = signature;
+                    const date = new Date().toISOString();
+                    const persiste = await this.ecrire(clePublique, {source: publication, date});
+                    Object.assign(cachePublic, {date, cache: this.version(publication), origine: 'GitHub',
+                        erreur: persiste ? '' : 'Cache non persisté'});
+                }
                 if (signature !== somme) throw new Error('INTEGRITE');
                 const version = {source: contenu, somme, url: r.url, empreinte, date: Date.now()};
                 let stocke = await this.ecrireCoordination(prive, version);
@@ -363,9 +381,9 @@
                 return cache ? activer(cache, true) : source;
             }
         }
-        static async lancerVersion(source, etat) {
+        static async lancerVersion(source, etat, depuisCache = false) {
             let code = source;
-            try { code = await this.choisirVersion(source); }
+            try { code = await this.choisirVersion(source, depuisCache ? etat : null); }
             catch (_) { this.accesAlliance = 'Distribution indisponible'; }
             if (!/^\/\/ FzzzPublic [a-f0-9]{64}$/m.test(source)) throw new Error('Publication Alliance invalide');
             etat.executee = this.version(code);
@@ -624,7 +642,7 @@
             const utiliser = (c, origine) => {
                 if (!c?.source || this.age(c) >= this.CACHE_EXPIRATION) throw new Error('Aucun cache utilisable');
                 etat.origine = origine;
-                return this.lancerVersion(c.source, etat);
+                return this.lancerVersion(c.source, etat, origine === 'Cache valide');
             };
             if (!force && cache?.source && this.age(cache) < this.CACHE_VALIDITE) {
                 await utiliser(cache, 'Cache valide'); return true;
