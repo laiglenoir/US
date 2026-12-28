@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Fourmizzz - Loader - Alliance
 // @namespace    fourmizzz-loader-alliance
-// @version      1.1.6
+// @version      1.1.7
 // @description  Chargeur dynamique avec diagnostic et cache local
 // @match        *://*.fourmizzz.fr/*
 // @author       laiglenoir
@@ -343,7 +343,8 @@
                 if (stocke && api.get) {
                     try {
                         const relu = await api.get(prive, null);
-                        stocke = relu?.somme === somme && relu.empreinte === empreinte && relu.source === contenu && relu.url === r.url;
+                        stocke = relu?.somme === somme && relu.empreinte === empreinte &&
+                            relu.source === contenu && relu.url === r.url && relu.date === version.date;
                     } catch (_) { stocke = false; }
                 }
                 if (stocke) await noter('APPROUVE', 360);
