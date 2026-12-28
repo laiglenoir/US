@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Fourmizzz - Loader - Outils
 // @namespace    fourmizzz-loader-outils
-// @version      1.3.6
+// @version      1.3.7
 // @description  Chargeur dynamique avec diagnostic et cache local
 // @match        *://*.fourmizzz.fr/*
 // @author       laiglenoir
@@ -275,6 +275,9 @@
                         return Number.isFinite(t) ? {...a, arriveeUTC: new Date(t - decalage).toISOString()} : a;
                     })} : {})};
             };
+            if (action === 'lot_activites' && resultat.projection?.ok && resultat.projection.resultat) {
+                resultat = {...resultat, projection: {...resultat.projection, resultat: vue(resultat.projection.resultat)}};
+            }
             if (action === 'vue') return vue(resultat);
             if (action === 'membres' || action === 'statut') {
                 return resultat.vue ? {...resultat, vue: vue(resultat.vue)} : resultat;
