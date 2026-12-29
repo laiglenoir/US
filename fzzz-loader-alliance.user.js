@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Fourmizzz - Loader - Alliance
 // @namespace    fourmizzz-loader-alliance
-// @version      1.1.9
+// @version      1.2.0
 // @description  Chargeur dynamique avec diagnostic et cache local
 // @match        *://*.fourmizzz.fr/*
 // @author       laiglenoir
@@ -580,7 +580,8 @@
                 }
                 const erreur = new Error(String(resultat.erreur || 'Coordination : accès refusé.').slice(0, 200));
                 erreur.code = resultat.code;
-                if (Number.isSafeInteger(resultat.retryAfterMs) && resultat.retryAfterMs > 0) erreur.retryAfterMs = resultat.retryAfterMs;
+                if (Number.isSafeInteger(resultat.retryAfterMs) && resultat.retryAfterMs > 0) erreur.retryAfterMs = /accès temporairement suspendu|joueur suspendu/i.test(erreur.message)
+                    ? resultat.retryAfterMs : Math.min(25 * 3600000, resultat.retryAfterMs);
                 throw erreur;
             }
         }
@@ -591,7 +592,7 @@
             const lire = nom => entetes.match(new RegExp('^' + nom + ':[ \t]*([^\r\n]+)', 'im'))?.[1].trim();
             const attente = lire('Retry-After'), date = Date.parse(lire('Date') || '');
             const delai = /^\d+$/.test(attente || '') ? Number(attente) * 1000 : Date.parse(attente || '') - (Number.isFinite(date) ? date : Date.now());
-            const valide = Number.isSafeInteger(delai) && delai > 0 ? delai : 0;
+            const valide = Number.isFinite(delai) && delai > 0 ? Math.min(25 * 3600000, Math.floor(delai)) : 0;
             const message = status === 429 ? 'Quota ou limite de requêtes Google' :
                 [401, 403].includes(status) ? 'Accès Google refusé' : status === 408 ? 'Délai dépassé' :
                     status >= 500 ? 'Service Google indisponible' : 'Requête Google refusée';
