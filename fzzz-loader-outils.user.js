@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Fourmizzz - Loader - Outils
 // @namespace    fourmizzz-loader-outils
-// @version      1.3.7
+// @version      1.3.8
 // @description  Chargeur dynamique avec diagnostic et cache local
 // @match        *://*.fourmizzz.fr/*
 // @author       laiglenoir
@@ -380,25 +380,50 @@
                 }
                 const erreur = new Error(String(resultat.erreur || 'Coordination : accès refusé.').slice(0, 200));
                 erreur.code = resultat.code;
-                if (Number.isSafeInteger(resultat.retryAfterMs) && resultat.retryAfterMs > 0) erreur.retryAfterMs = Math.min(3600000, resultat.retryAfterMs);
+                if (Number.isSafeInteger(resultat.retryAfterMs) && resultat.retryAfterMs > 0) erreur.retryAfterMs = resultat.retryAfterMs;
                 throw erreur;
             }
         }
+        static erreurHttpCoordination(r) {
+            const status = Number(r.status);
+            if (!Number.isInteger(status) || status < 100 || status > 599) return new Error('Coordination : connexion Google impossible.');
+            const entetes = String(r.responseHeaders || '');
+            const lire = nom => entetes.match(new RegExp('^' + nom + ':[ \t]*([^\r\n]+)', 'im'))?.[1].trim();
+            const attente = lire('Retry-After'), date = Date.parse(lire('Date') || '');
+            const delai = /^\d+$/.test(attente || '') ? Number(attente) * 1000 : Date.parse(attente || '') - (Number.isFinite(date) ? date : Date.now());
+            const valide = Number.isSafeInteger(delai) && delai > 0 ? delai : 0;
+            const message = status === 429 ? 'Quota ou limite de requêtes Google' :
+                [401, 403].includes(status) ? 'Accès Google refusé' : status === 408 ? 'Délai dépassé' :
+                    status >= 500 ? 'Service Google indisponible' : 'Requête Google refusée';
+            const erreur = Object.assign(new Error('Coordination : ' + message + ' (HTTP ' + status + ').'), {code: 'HTTP_' + status});
+            const minimum = status === 429 ? (valide ? 60000 : 900000) : status >= 400 && status < 500 && status !== 408 ? 900000 : 0;
+            if (valide || minimum) erreur.retryAfterMs = Math.max(valide, minimum);
+            return erreur;
+        }
         static requeteCoordination(url, corps) {
             return new Promise((resolve, reject) => {
-                const echec = () => reject(new Error('Coordination : connexion Google impossible.'));
                 const envoi = Date.now(), debut = typeof performance !== 'undefined' ? performance.now() : envoi;
                 let termine = false;
-                const terminer = r => {
+                const refuser = erreur => {
                     if (termine) return;
                     termine = true;
+                    reject(erreur);
+                };
+                const echec = () => refuser(new Error('Coordination : connexion Google impossible.'));
+                const terminer = r => {
+                    if (termine) return;
                     try {
-                        if (r.status !== 200 || (r.finalUrl && !['script.google.com', 'script.googleusercontent.com'].includes(new URL(r.finalUrl).hostname))) return echec();
+                        if (r.finalUrl && !['script.google.com', 'script.googleusercontent.com'].includes(new URL(r.finalUrl).hostname))
+                            return refuser(Object.assign(new Error('Coordination : accès refusé (redirection inattendue).'), {code: 'REDIRECTION_INATTENDUE', retryAfterMs: 900000}));
+                        if (r.status !== 200) return refuser(this.erreurHttpCoordination(r));
                         const reception = Date.now(), duree = (typeof performance !== 'undefined' ? performance.now() : reception) - debut;
                         const resultat = JSON.parse(r.responseText);
+                        if (!resultat || typeof resultat !== 'object' || Array.isArray(resultat) || typeof resultat.ok !== 'boolean')
+                            throw new Error('Réponse invalide');
                         const mesure = resultat.schema !== undefined && resultat.schema !== this.SCHEMA_COORDINATION ? null : this.memoriserHorlogeCoordination(resultat, envoi, reception, duree);
+                        termine = true;
                         resolve({resultat, mesure});
-                    } catch (_) { echec(); }
+                    } catch (_) { refuser(new Error('Coordination : réponse illisible de Google.')); }
                 };
                 try {
                     const data = JSON.stringify({...corps, clientUTC: envoi});
